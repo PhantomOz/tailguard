@@ -16,18 +16,37 @@ export default function MarketsPage() {
   const router = useRouter();
 
   return (
-    <div className="pt-10">
-      <section className="max-w-[62ch] mb-9">
-        <h1 className="display text-[2.4rem] sm:text-[3.1rem] leading-[1.02]">
-          Leverage on long-tail Solana tokens, sized by what it costs to move their price.
-        </h1>
-        <p className="mt-4 text-mist text-[1.05rem] leading-relaxed">
-          Each market reads its token&apos;s DEX pools every 30 seconds. Margin covers a 99.5% one-hour move,
-          open interest stays below the cost of pushing the index, and the program refuses any update outside
-          its hard limits. Open a market to see the math behind every number.
-        </p>
+    <div>
+      <section className="relative w-screen ml-[calc(50%-50vw)] bg-navy text-white overflow-hidden">
+        <div
+          aria-hidden
+          className="absolute inset-0 opacity-70"
+          style={{
+            background:
+              "radial-gradient(80% 120% at 85% 0%, rgba(36,81,245,0.55), transparent 60%), radial-gradient(60% 90% at 100% 100%, rgba(36,81,245,0.25), transparent 70%)",
+          }}
+        />
+        <div className="relative max-w-[1440px] mx-auto px-4 sm:px-6 pt-16 pb-28 sm:pt-20">
+          <h1 className="display max-w-[20ch] text-[2.6rem] sm:text-[3.6rem] leading-[1.03]">
+            Leverage on long-tail Solana tokens, sized by what it costs to move their price.
+          </h1>
+          <p className="mt-6 max-w-[60ch] text-white/70 text-[1.075rem] leading-relaxed">
+            Each market reads its token&apos;s DEX pools every 30 seconds. Margin covers a 99.5% one-hour move,
+            open interest stays below the cost of pushing the index, and the program refuses any update outside
+            its hard limits.
+          </p>
+          <div className="mt-8 flex flex-wrap items-center gap-3">
+            <Link href="/market/WIF" className="btn !bg-white !text-navy !border-white hover:!bg-white/90">
+              Trade WIF-PERP
+            </Link>
+            <Link href="/how-it-works" className="btn !bg-transparent !text-white !border-white/30 hover:!border-white/70">
+              How limits are set
+            </Link>
+          </div>
+        </div>
       </section>
 
+      <div className="relative -mt-14">
       <div className="panel overflow-hidden">
         <div className="panel-head">
           <h2 className="panel-title">Markets</h2>
@@ -117,6 +136,7 @@ export default function MarketsPage() {
           </p>
           <CgAttribution />
         </div>
+      </div>
       </div>
     </div>
   );

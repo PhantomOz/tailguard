@@ -1,29 +1,32 @@
 @import "tailwindcss";
 
 /*
- * Tailguard — "harbor at night" terminal.
- * Color has meaning: green/rose = direction, amber = a hard limit (a guard rail),
- * blue = what the risk engine computed, white = what is on-chain right now.
+ * Tailguard — institutional light. A calm brokerage surface: porcelain page,
+ * white panels, navy type. Color still has meaning:
+ * green/red = direction, amber = a hard limit the program enforces,
+ * blue = what the risk engine computed, navy = what is on-chain right now.
  */
 @theme {
-  --color-ink: #0e1922;
-  --color-deck: #14222d;
-  --color-deck-2: #1a2b38;
-  --color-rule: #253847;
-  --color-fog: #d9e3ea;
-  --color-mist: #8299a9;
-  --color-dim: #5b7182;
-  --color-long: #3dc495;
-  --color-short: #ee6f7c;
-  --color-guard: #f2b13d;
-  --color-engine: #7fb4ff;
+  --color-ink: #f3f5f9;      /* page */
+  --color-deck: #ffffff;     /* panels */
+  --color-deck-2: #eef2f8;   /* quiet fills, hovers */
+  --color-rule: #dfe4ec;
+  --color-fog: #0a1b3d;      /* primary text, on-chain marks */
+  --color-mist: #586378;
+  --color-dim: #8b94a7;
+  --color-long: #0a8f5e;
+  --color-short: #d6304b;
+  --color-guard: #b26b00;
+  --color-engine: #2451f5;
+  --color-navy: #0a1b3d;
+  --color-navy-2: #13295a;
 
   --font-sans: var(--font-ui), system-ui, sans-serif;
-  --font-mono: var(--font-num), ui-monospace, monospace;
+  --font-mono: var(--font-ui), system-ui, sans-serif;
 }
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 html,
@@ -34,20 +37,19 @@ body {
 
 body {
   font-family: var(--font-sans);
-  font-feature-settings: "ss01", "cv11";
+  overflow-x: clip;
 }
 
 @layer components {
 .num {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum", "lnum";
+  letter-spacing: -0.005em;
 }
 
 .display {
-  font-stretch: 78%;
-  font-weight: 650;
-  letter-spacing: -0.02em;
+  font-weight: 560;
+  letter-spacing: -0.028em;
 }
 
 :focus-visible {
@@ -59,7 +61,7 @@ body {
 .panel {
   background: var(--color-deck);
   border: 1px solid var(--color-rule);
-  border-radius: 10px;
+  border-radius: 16px;
 }
 
 .panel-head {
@@ -67,13 +69,14 @@ body {
   align-items: baseline;
   justify-content: space-between;
   gap: 1rem;
-  padding: 0.85rem 1rem 0.6rem;
+  padding: 1rem 1.25rem 0.8rem;
   border-bottom: 1px solid var(--color-rule);
 }
 
 .panel-title {
-  font-size: 0.95rem;
+  font-size: 1rem;
   font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .hint {
@@ -86,17 +89,18 @@ body {
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
-  border-radius: 7px;
-  padding: 0.5rem 0.85rem;
+  border-radius: 999px;
+  padding: 0.55rem 1.1rem;
   font-weight: 600;
   font-size: 0.875rem;
-  transition: background-color 120ms, opacity 120ms;
+  transition: background-color 120ms, border-color 120ms, opacity 120ms;
   border: 1px solid var(--color-rule);
-  background: var(--color-deck-2);
+  background: var(--color-deck);
   color: var(--color-fog);
 }
 .btn:hover:not(:disabled) {
-  background: #22374a;
+  background: var(--color-deck-2);
+  border-color: #c9d1de;
 }
 .btn:disabled {
   opacity: 0.45;
@@ -105,42 +109,45 @@ body {
 .btn-long {
   background: var(--color-long);
   border-color: transparent;
-  color: #062217;
+  color: #fff;
 }
 .btn-long:hover:not(:disabled) {
-  background: #57d4a8;
+  background: #087a50;
+  border-color: transparent;
 }
 .btn-short {
   background: var(--color-short);
   border-color: transparent;
-  color: #2b070c;
+  color: #fff;
 }
 .btn-short:hover:not(:disabled) {
-  background: #f4889366;
-  background: #f38892;
+  background: #bd2840;
+  border-color: transparent;
 }
+/* secondary action in the header (faucet): blue outline */
 .btn-guard {
-  background: transparent;
-  border-color: color-mix(in srgb, var(--color-guard) 55%, transparent);
-  color: var(--color-guard);
+  background: var(--color-deck);
+  border-color: color-mix(in srgb, var(--color-engine) 45%, transparent);
+  color: var(--color-engine);
 }
 .btn-guard:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-guard) 12%, transparent);
+  background: color-mix(in srgb, var(--color-engine) 7%, white);
+  border-color: var(--color-engine);
 }
 
 .field {
   width: 100%;
-  background: var(--color-ink);
+  background: var(--color-deck);
   border: 1px solid var(--color-rule);
-  border-radius: 7px;
-  padding: 0.55rem 0.7rem;
-  font-family: var(--font-mono);
+  border-radius: 12px;
+  padding: 0.65rem 0.85rem;
   font-variant-numeric: tabular-nums;
   color: var(--color-fog);
 }
 .field:focus {
   outline: none;
   border-color: var(--color-engine);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-engine) 14%, transparent);
 }
 
 .chip {
@@ -177,7 +184,7 @@ body {
   height: 14px;
   background: repeating-linear-gradient(
     -45deg,
-    color-mix(in srgb, var(--color-guard) 38%, transparent) 0 2px,
+    color-mix(in srgb, var(--color-guard) 30%, transparent) 0 2px,
     transparent 2px 6px
   );
   border-inline: 1px solid color-mix(in srgb, var(--color-guard) 70%, transparent);
@@ -213,7 +220,7 @@ body {
   top: 9px;
   height: 4px;
   border-radius: 2px;
-  background: color-mix(in srgb, var(--color-fog) 35%, transparent);
+  background: color-mix(in srgb, var(--color-fog) 22%, transparent);
 }
 
 }
@@ -229,7 +236,7 @@ body {
 }
 @keyframes flash {
   from {
-    background: color-mix(in srgb, var(--color-engine) 18%, transparent);
+    background: color-mix(in srgb, var(--color-engine) 10%, transparent);
   }
   to {
     background: transparent;
@@ -256,13 +263,12 @@ input[type="range"].lev::-moz-range-track {
 }
 input[type="range"].lev::-webkit-slider-thumb {
   appearance: none;
-  width: 16px;
-  height: 16px;
-  margin-top: -6px;
+  width: 18px;
+  height: 18px;
+  margin-top: -7px;
   border-radius: 50%;
-  background: var(--color-fog);
-  border: 3px solid var(--color-deck);
-  box-shadow: 0 0 0 1px var(--color-fog);
+  background: var(--color-deck);
+  border: 5px solid var(--color-navy);
 }
 input[type="range"].lev::-moz-range-thumb {
   width: 12px;
@@ -286,13 +292,13 @@ input[type="range"].lev::-moz-range-thumb {
 }
 .toast {
   position: relative;
-  background: var(--color-deck-2);
+  background: var(--color-deck);
   border: 1px solid var(--color-rule);
   border-left: 3px solid var(--color-engine);
-  border-radius: 8px;
+  border-radius: 12px;
   padding: 0.7rem 2rem 0.7rem 0.85rem;
   font-size: 0.85rem;
-  box-shadow: 0 12px 30px -12px #000a;
+  box-shadow: 0 16px 36px -18px rgba(10, 27, 61, 0.35);
 }
 .toast-success {
   border-left-color: var(--color-long);
@@ -339,14 +345,14 @@ input[type="range"].lev::-moz-range-thumb {
   font-family: var(--font-sans) !important;
   height: 36px !important;
   padding: 0 0.9rem !important;
-  border-radius: 7px !important;
+  border-radius: 999px !important;
   font-size: 0.875rem !important;
   font-weight: 600 !important;
-  background: var(--color-fog) !important;
-  color: var(--color-ink) !important;
+  background: var(--color-navy) !important;
+  color: #fff !important;
 }
 .wallet-adapter-button:not([disabled]):hover {
-  background: #fff !important;
+  background: var(--color-navy-2) !important;
 }
 .wallet-adapter-button-start-icon img,
 .wallet-adapter-button-start-icon {
@@ -354,12 +360,12 @@ input[type="range"].lev::-moz-range-thumb {
   height: 18px !important;
 }
 .wallet-adapter-modal-wrapper {
-  background: var(--color-deck) !important;
-  border: 1px solid var(--color-rule);
+  background: var(--color-navy) !important;
+  border-radius: 16px !important;
   font-family: var(--font-sans) !important;
 }
 .wallet-adapter-dropdown-list {
-  background: var(--color-deck-2) !important;
+  background: var(--color-navy) !important;
   font-family: var(--font-sans) !important;
 }
 
@@ -367,13 +373,13 @@ input[type="range"].lev::-moz-range-thumb {
 table.grid-table th {
   font-weight: 500;
   color: var(--color-mist);
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   text-align: right;
-  padding: 0.6rem 0.9rem;
+  padding: 0.75rem 1.1rem;
   white-space: nowrap;
 }
 table.grid-table td {
-  padding: 0.8rem 0.9rem;
+  padding: 1rem 1.1rem;
   text-align: right;
   border-top: 1px solid var(--color-rule);
   white-space: nowrap;

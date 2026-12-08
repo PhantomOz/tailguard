@@ -73,7 +73,7 @@ function ChainStatusChip() {
   } as const;
   const s = map[status];
   return (
-    <span className="chip" title={statusDetail}>
+    <span className="chip !border-white/20 !text-white/80" title={statusDetail}>
       <span className="w-1.5 h-1.5 rounded-full" style={{ background: s.color }} aria-hidden />
       {s.text}
     </span>
@@ -83,22 +83,22 @@ function ChainStatusChip() {
 export function Header() {
   const { usdcBalance } = useChain();
   return (
-    <header className="sticky top-0 z-40 bg-ink/90 backdrop-blur border-b border-rule">
-      <div className="bg-deck-2 text-[0.8rem] text-mist">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-1.5 flex flex-wrap gap-x-4 gap-y-1 items-center justify-between">
+    <header className="sticky top-0 z-40 bg-white/90 backdrop-blur border-b border-rule">
+      <div className="bg-navy text-[0.8rem] text-white/75">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-2 flex flex-wrap gap-x-4 gap-y-1 items-center justify-between">
           <span>
-            <strong className="text-guard font-semibold">Devnet.</strong> Collateral is test USDC with no value. Prices
+            <strong className="text-white font-semibold">Devnet.</strong> Collateral is test USDC with no value. Prices
             and risk inputs are live mainnet onchain data.
           </span>
           <ChainStatusChip />
         </div>
       </div>
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-14 flex items-center gap-6">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center gap-8">
         <Link href="/" className="flex items-center gap-2.5 shrink-0">
           <Logo />
-          <span className="display text-[1.3rem]">Tailguard</span>
+          <span className="display text-[1.25rem]">Tailguard</span>
         </Link>
-        <nav className="hidden sm:flex items-center gap-5 text-sm text-mist">
+        <nav className="hidden sm:flex items-center gap-6 text-[0.9rem] font-medium text-mist">
           <Link href="/" className="hover:text-fog">
             Markets
           </Link>

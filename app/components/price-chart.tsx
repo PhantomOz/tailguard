@@ -41,13 +41,13 @@ export function PriceChart({
       layout: {
         background: { type: ColorType.Solid, color: "transparent" },
         textColor: css("--color-mist"),
-        fontFamily: "var(--font-num), ui-monospace, monospace",
+        fontFamily: getComputedStyle(document.body).fontFamily,
         fontSize: 11,
         attributionLogo: true,
       },
       grid: {
-        vertLines: { color: "rgba(37,56,71,0.45)" },
-        horzLines: { color: "rgba(37,56,71,0.45)" },
+        vertLines: { color: "rgba(10,27,61,0.05)" },
+        horzLines: { color: "rgba(10,27,61,0.06)" },
       },
       rightPriceScale: { borderColor: css("--color-rule") },
       timeScale: { borderColor: css("--color-rule"), timeVisible: true, secondsVisible: false },
@@ -65,7 +65,7 @@ export function PriceChart({
     volSeries.current = c.addSeries(HistogramSeries, {
       priceScaleId: "vol",
       priceFormat: { type: "volume" },
-      color: "rgba(127,180,255,0.22)",
+      color: "rgba(36,81,245,0.16)",
     });
     c.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
     candleSeries.current.priceScale().applyOptions({ scaleMargins: { top: 0.08, bottom: 0.22 } });
