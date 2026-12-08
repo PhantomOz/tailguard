@@ -47,10 +47,38 @@ export function MarketPage({ symbol }: { symbol: string }) {
   return <MarketPageInner mint={cfg.mint} />;
 }
 
+/**
+ * Pull crank: while a market page is open, ask the server to refresh the on-chain
+ * oracle (and liquidate underwater positions) every 20s. See app/api/crank.
+ */
+function useCrank(symbol: string, onPushed: () => void) {
+  useEffect(() => {
+    let alive = true;
+    const tick = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const r = await fetch(`/api/crank?symbol=${symbol}`, { method: "POST" });
+        const j = (await r.json()) as { pushed?: boolean; liquidated?: string[] };
+        if (alive && (j.pushed || (j.liquidated?.length ?? 0) > 0)) onPushed();
+      } catch {
+        /* crank is best-effort */
+      }
+    };
+    void tick();
+    const id = setInterval(tick, 20_000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, [symbol, onPushed]);
+}
+
 function MarketPageInner({ mint }: { mint: string }) {
   const risk = useRisk(mint);
   const ohlcv = useOhlcv(mint);
   const chain = useChain();
+  const symbolForCrank = marketsJson.markets.find((m) => m.mint === mint)?.symbol ?? "";
+  useCrank(symbolForCrank, chain.refresh);
   const { publicKey } = useWallet();
   const now = useNow();
   const [fetched, setPosition] = useState<{ key: string; p: PositionAccount | null } | null>(null);

@@ -226,8 +226,8 @@ export function PositionCard({
           </button>
           <button
             className="btn"
-            disabled={busy !== null || amtUsdc === 0n || amtUsdc > metrics.withdrawable || trading.stale}
-            title={trading.stale ? "Withdrawing from an open position needs a fresh oracle." : undefined}
+            disabled={busy !== null || amtUsdc === 0n || amtUsdc > metrics.withdrawable || (trading.stale && position.size !== 0n)}
+            title={trading.stale && position.size !== 0n ? "Withdrawing from an open position needs a fresh oracle." : undefined}
             onClick={() => moveCollateral("withdraw")}
           >
             {busy === "withdraw" ? "Withdrawing…" : "Withdraw"}

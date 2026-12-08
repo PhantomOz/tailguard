@@ -13,7 +13,8 @@
     "build:risk": "pnpm --dir ../risk exec tsc -p tsconfig.json",
     "prebuild": "pnpm build:risk",
     "predev": "pnpm build:risk",
-    "sync-config": "cp ../config/markets.json lib/markets.json"
+    "sync-config": "cp ../config/markets.json lib/markets.json",
+    "smoke": "tsx scripts/smoke.ts"
   },
   "dependencies": {
     "@anchor-lang/core": "1.2.2",
@@ -42,7 +43,8 @@
     "eslint-config-next": "16.5.1",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "tsx": "^4.19.0"
   },
   "packageManager": "pnpm@10.29.3"
 }
