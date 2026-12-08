@@ -8,9 +8,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import 'dotenv/config';
+import { config as loadEnv } from 'dotenv';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+// repo-root .env first, then keeper/.env; real env vars always win
+loadEnv({ path: [join(ROOT, '.env'), join(ROOT, 'keeper', '.env')], quiet: true });
 export const IDL_PATH = join(ROOT, 'target', 'idl', 'tailguard.json');
 export const MARKETS_PATH = join(ROOT, 'config', 'markets.json');
 

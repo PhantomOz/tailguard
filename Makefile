@@ -1,15 +1,33 @@
 # Command Line Tools toolchain avoids the Xcode license gate on macOS.
-# SBPF v0 is what devnet and LiteSVM accept (anchor 1.2 defaults to v3).
 export DEVELOPER_DIR ?= /Library/Developer/CommandLineTools
 
-.PHONY: build test test-risk test-app deploy
+# SBPF versions: LiteSVM and solana-test-validator 3.x load v0; devnet only accepts
+# v3 deploys (SIMD-0500), which needs Agave CLI >= 4.x (`agave-install init 4.4.2`).
+.PHONY: build build-devnet test test-risk test-app test-all localnet deploy-devnet
+
 build:
 	anchor build --arch v0
+	cp target/deploy/tailguard.so target/deploy/tailguard-v0.so
+
+build-devnet:
+	rm -rf target/sbpf-solana-solana target/sbpfv3-solana-solana
+	anchor build --arch v3
+	cp target/deploy/tailguard.so target/deploy/tailguard-devnet.so
+
 test: build
 	cargo test -p tailguard
+
 test-risk:
 	cd risk && pnpm test
+
 test-app:
 	cd app && pnpm test
-deploy: build
-	solana program deploy -u devnet target/deploy/tailguard.so --program-id target/deploy/tailguard-keypair.json
+
+test-all: test test-risk test-app
+
+localnet: build
+	solana-test-validator --reset --bpf-program GEAfyc15ubrgNdDvEs8NdE6zbKg41S58yk2LSJ2AUCMo target/deploy/tailguard-v0.so
+
+deploy-devnet: build-devnet
+	solana program deploy -u devnet target/deploy/tailguard-devnet.so --program-id target/deploy/tailguard-keypair.json
+	cd keeper && RPC_URL=https://api.devnet.solana.com pnpm bootstrap
