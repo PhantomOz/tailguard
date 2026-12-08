@@ -1,5 +1,6 @@
 "use client";
 
+import { positionChange } from "@/lib/position-change";
 import { useWallet } from "@solana/wallet-adapter-react";
 import type { PublicKey } from "@solana/web3.js";
 import { useMemo, useState } from "react";
@@ -83,6 +84,11 @@ export function TradePanel({
     [sizeAbs, sizeDelta, index, position, existingColl, deposit, view, takerFeeBps],
   );
 
+  // One position per market: an opposite-side order reduces, closes or flips it.
+  const change = position && sizeAbs > 0n ? positionChange(position.size, sizeDelta) : null;
+  const heldSide = position && position.size > 0n ? "long" : "short";
+  const otherSide = heldSide === "long" ? "short" : "long";
+
   const premiumBps = sim && index > 0n ? Number(((sim.fill - index) * BPS * 100n) / index) / 100 : 0;
   const accept = sim ? acceptablePrice(sim.fill, side === "long", slip) : 0n;
 
@@ -118,8 +124,8 @@ export function TradePanel({
         acceptablePrice: accept,
       });
       await chain.send(tx, {
-        pending: `Opening ${side} ${view.symbol}`,
-        done: `${side === "long" ? "Long" : "Short"} ${view.symbol} filled`,
+        pending: change?.kind === "flip" ? `Closing ${heldSide}, opening ${otherSide} ${view.symbol}` : `Opening ${side} ${view.symbol}`,
+        done: change?.kind === "flip" ? `Flipped to ${otherSide} ${view.symbol}` : `${side === "long" ? "Long" : "Short"} ${view.symbol} filled`,
         doneDetail: `${fmtNum(baseToNumber(abs(sizeDelta)))} ${view.symbol} at about $${fmtPrice(e12ToNumber(sim.fill))}`,
       });
     } finally {
@@ -258,6 +264,45 @@ export function TradePanel({
           </dd>
         </dl>
 
+        {change && (change.kind === "flip" || change.kind === "close" || change.kind === "reduce") && (
+          <div
+            role="note"
+            className={`rounded-lg border px-3 py-2.5 text-[0.8rem] leading-snug ${change.kind === "flip" ? "border-guard/50 bg-guard/10" : "border-rule bg-deck-2"}`}
+          >
+            {change.kind === "flip" ? (
+              <>
+                <p className="font-medium text-fog">This closes your {heldSide} and opens a {otherSide}.</p>
+                <p className="mt-1 text-mist">
+                  You hold one {view.symbol} position. This order closes all{" "}
+                  <span className="num">{fmtNum(baseToNumber(change.closed))}</span> {view.symbol} of your {heldSide}
+                  {sim ? (
+                    <>
+                      {" "}(realizing <span className="num">{fmtUsd(usdcToNumber(sim.realizedPnl), { sign: true })}</span>)
+                    </>
+                  ) : null}
+                  , then opens a <span className="num">{fmtNum(baseToNumber(change.opened))}</span> {view.symbol} {otherSide}.
+                  Take-profit and stop-loss orders on the {heldSide} stop applying.
+                </p>
+              </>
+            ) : change.kind === "close" ? (
+              <p className="text-mist">
+                This closes your whole {heldSide}
+                {sim ? (
+                  <>
+                    {" "}and realizes <span className="num">{fmtUsd(usdcToNumber(sim.realizedPnl), { sign: true })}</span>
+                  </>
+                ) : null}
+                . Close from the position card to also withdraw collateral and cancel its TP/SL.
+              </p>
+            ) : (
+              <p className="text-mist">
+                This reduces your {heldSide} by <span className="num">{fmtNum(baseToNumber(change.closed))}</span> {view.symbol}
+                ; it doesn&apos;t open a {otherSide}.
+              </p>
+            )}
+          </div>
+        )}
+
         {problems.length > 0 && publicKey && (
           <ul className="grid gap-1.5 text-[0.8rem] text-guard">
             {problems.map((p) => (
@@ -275,7 +320,13 @@ export function TradePanel({
             ? "Waiting for wallet…"
             : !publicKey
               ? "Connect a wallet to trade"
-              : `${side === "long" ? "Long" : "Short"} ${view.symbol} ${lev.toFixed(lev % 1 ? 1 : 0)}x`}
+              : change?.kind === "flip"
+                ? `Close ${heldSide}, open ${otherSide} ${view.symbol}`
+                : change?.kind === "close"
+                  ? `Close ${heldSide} ${view.symbol}`
+                  : change?.kind === "reduce"
+                    ? `Reduce ${heldSide} ${view.symbol}`
+                    : `${side === "long" ? "Long" : "Short"} ${view.symbol} ${lev.toFixed(lev % 1 ? 1 : 0)}x`}
         </button>
         {needsFaucet && <FaucetButton className="w-full" />}
         <p className="hint">

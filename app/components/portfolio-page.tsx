@@ -1,5 +1,6 @@
 "use client";
 
+import { positionChange } from "@/lib/position-change";
 import Link from "next/link";
 import { Transaction, type PublicKey } from "@solana/web3.js";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
@@ -301,16 +302,14 @@ function describe(item: ActivityItem): { action: string; detail: string; amount:
       const delta = big(d.size_delta);
       const nw = big(d.new_size);
       const old = nw - delta;
-      const action =
-        old === 0n
-          ? `Opened ${SIDE(nw)}`
-          : nw === 0n
-            ? `Closed ${SIDE(old)}`
-            : old > 0n !== nw > 0n
-              ? `Flipped to ${SIDE(nw)}`
-              : (nw < 0n ? -nw : nw) > (old < 0n ? -old : old)
-                ? `Increased ${SIDE(nw)}`
-                : `Reduced ${SIDE(nw)}`;
+      const ch = positionChange(old, delta);
+      const action = {
+        open: `Opened ${SIDE(nw)}`,
+        close: `Closed ${SIDE(old)}`,
+        flip: `Closed ${SIDE(old)}, opened ${SIDE(nw)}`,
+        increase: `Increased ${SIDE(nw)}`,
+        reduce: `Reduced ${SIDE(nw)}`,
+      }[ch.kind];
       const pnl = big(d.realized_pnl);
       return {
         action,
