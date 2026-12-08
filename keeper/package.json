@@ -6,7 +6,8 @@
   "scripts": {
     "bootstrap": "tsx src/bootstrap.ts",
     "keeper": "tsx src/keeper.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "e2e:trigger": "tsx src/e2e-trigger.ts"
   },
   "dependencies": {
     "@anchor-lang/core": "1.2.2",
