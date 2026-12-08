@@ -45,7 +45,7 @@ with leverage, and the venues that list them either refuse or blow up:
 | collateral / USD amounts | `u64` | USDC native, 1e6 |
 | bps | `u16`/`u32` | 1e4 = 100% |
 | funding rate per day | `i64` | `FUNDING_SCALE = 1e9` (1e9 = 100%/day) |
-| cumulative funding | `i128` | USD × `PRICE_SCALE` per whole token |
+| cumulative funding | `i128` | USD × 1e21 per whole token (`PRICE_SCALE × RATE_SCALE`, so per-second accrual on sub-cent prices does not round to zero) |
 
 `notional_usd(size, price) = |size| * price / 1e12` (gives USDC units).
 `pnl = size * (price_exit - price_entry) / 1e12`.
@@ -116,8 +116,8 @@ other positions.
 ### Funding
 
 `rate_per_day = clamp(skew_usd / skew_scale_usd, -1, 1) * max_funding_per_day`.
-`cum_funding += rate_per_day * dt / 86400 * index_price / FUNDING_SCALE`.
-Position funding owed = `size * (cum_now - snapshot) / 1e12` (longs pay when positive);
+`cum_funding += rate_per_day * dt * index_price / 86400` (1e21 scale).
+Position funding owed = `ceil(size * (cum_now - snapshot) / 1e21)` (longs pay when positive);
 settled into collateral on every touch.
 
 ### Equity and margin

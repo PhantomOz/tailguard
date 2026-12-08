@@ -11,3 +11,5 @@ test-ledger
 dist
 .next
 *.log
+keeper/.keys
+config/localnet.json

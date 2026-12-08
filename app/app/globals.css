@@ -1,0 +1,385 @@
+@import "tailwindcss";
+
+/*
+ * Tailguard — "harbor at night" terminal.
+ * Color has meaning: green/rose = direction, amber = a hard limit (a guard rail),
+ * blue = what the risk engine computed, white = what is on-chain right now.
+ */
+@theme {
+  --color-ink: #0e1922;
+  --color-deck: #14222d;
+  --color-deck-2: #1a2b38;
+  --color-rule: #253847;
+  --color-fog: #d9e3ea;
+  --color-mist: #8299a9;
+  --color-dim: #5b7182;
+  --color-long: #3dc495;
+  --color-short: #ee6f7c;
+  --color-guard: #f2b13d;
+  --color-engine: #7fb4ff;
+
+  --font-sans: var(--font-ui), system-ui, sans-serif;
+  --font-mono: var(--font-num), ui-monospace, monospace;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: var(--color-ink);
+  color: var(--color-fog);
+}
+
+body {
+  font-family: var(--font-sans);
+  font-feature-settings: "ss01", "cv11";
+}
+
+@layer components {
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.display {
+  font-stretch: 78%;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-engine);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.panel {
+  background: var(--color-deck);
+  border: 1px solid var(--color-rule);
+  border-radius: 10px;
+}
+
+.panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1rem 0.6rem;
+  border-bottom: 1px solid var(--color-rule);
+}
+
+.panel-title {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.hint {
+  color: var(--color-mist);
+  font-size: 0.8rem;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border-radius: 7px;
+  padding: 0.5rem 0.85rem;
+  font-weight: 600;
+  font-size: 0.875rem;
+  transition: background-color 120ms, opacity 120ms;
+  border: 1px solid var(--color-rule);
+  background: var(--color-deck-2);
+  color: var(--color-fog);
+}
+.btn:hover:not(:disabled) {
+  background: #22374a;
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.btn-long {
+  background: var(--color-long);
+  border-color: transparent;
+  color: #062217;
+}
+.btn-long:hover:not(:disabled) {
+  background: #57d4a8;
+}
+.btn-short {
+  background: var(--color-short);
+  border-color: transparent;
+  color: #2b070c;
+}
+.btn-short:hover:not(:disabled) {
+  background: #f4889366;
+  background: #f38892;
+}
+.btn-guard {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--color-guard) 55%, transparent);
+  color: var(--color-guard);
+}
+.btn-guard:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-guard) 12%, transparent);
+}
+
+.field {
+  width: 100%;
+  background: var(--color-ink);
+  border: 1px solid var(--color-rule);
+  border-radius: 7px;
+  padding: 0.55rem 0.7rem;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-fog);
+}
+.field:focus {
+  outline: none;
+  border-color: var(--color-engine);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: 999px;
+  padding: 0.12rem 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  border: 1px solid var(--color-rule);
+  color: var(--color-mist);
+  white-space: nowrap;
+}
+
+/* ---------- guard rail (the signature element) ---------- */
+
+.rail {
+  position: relative;
+  height: 22px;
+}
+.rail-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 10px;
+  height: 2px;
+  background: var(--color-rule);
+  border-radius: 2px;
+}
+.rail-forbidden {
+  position: absolute;
+  top: 4px;
+  height: 14px;
+  background: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--color-guard) 38%, transparent) 0 2px,
+    transparent 2px 6px
+  );
+  border-inline: 1px solid color-mix(in srgb, var(--color-guard) 70%, transparent);
+}
+.rail-forbidden.from-left {
+  border-left: none;
+}
+.rail-forbidden.to-right {
+  border-right: none;
+}
+.rail-mark {
+  position: absolute;
+  top: 4px;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border-radius: 50%;
+}
+.rail-mark.chain {
+  background: var(--color-fog);
+  box-shadow: 0 0 0 3px var(--color-deck);
+}
+.rail-mark.engine {
+  border: 2px solid var(--color-engine);
+  background: transparent;
+  top: 1px;
+  width: 20px;
+  height: 20px;
+  margin-left: -10px;
+}
+.rail-fill {
+  position: absolute;
+  top: 9px;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--color-fog) 35%, transparent);
+}
+
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rail-mark,
+  .rail-fill {
+    transition: left 600ms cubic-bezier(0.2, 0.8, 0.2, 1), width 600ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .tick-flash {
+    animation: flash 900ms ease-out;
+  }
+}
+@keyframes flash {
+  from {
+    background: color-mix(in srgb, var(--color-engine) 18%, transparent);
+  }
+  to {
+    background: transparent;
+  }
+}
+
+/* ---------- leverage slider ---------- */
+
+input[type="range"].lev {
+  appearance: none;
+  width: 100%;
+  height: 24px;
+  background: transparent;
+}
+input[type="range"].lev::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--color-fog) var(--pct), var(--color-rule) var(--pct));
+}
+input[type="range"].lev::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--color-fog) var(--pct), var(--color-rule) var(--pct));
+}
+input[type="range"].lev::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--color-fog);
+  border: 3px solid var(--color-deck);
+  box-shadow: 0 0 0 1px var(--color-fog);
+}
+input[type="range"].lev::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--color-fog);
+  border: 3px solid var(--color-deck);
+}
+
+/* ---------- toasts ---------- */
+
+.toasts {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: min(380px, calc(100vw - 2rem));
+}
+.toast {
+  position: relative;
+  background: var(--color-deck-2);
+  border: 1px solid var(--color-rule);
+  border-left: 3px solid var(--color-engine);
+  border-radius: 8px;
+  padding: 0.7rem 2rem 0.7rem 0.85rem;
+  font-size: 0.85rem;
+  box-shadow: 0 12px 30px -12px #000a;
+}
+.toast-success {
+  border-left-color: var(--color-long);
+}
+.toast-error {
+  border-left-color: var(--color-short);
+}
+.toast-title {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 600;
+}
+.toast-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.6;
+}
+.toast-detail {
+  color: var(--color-mist);
+  margin-top: 0.2rem;
+  word-break: break-word;
+}
+.toast-link {
+  display: inline-block;
+  margin-top: 0.35rem;
+  color: var(--color-engine);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.toast-close {
+  position: absolute;
+  right: 0.5rem;
+  top: 0.35rem;
+  color: var(--color-mist);
+  font-size: 1.1rem;
+}
+
+/* ---------- wallet adapter skin ---------- */
+
+.wallet-adapter-button {
+  font-family: var(--font-sans) !important;
+  height: 36px !important;
+  padding: 0 0.9rem !important;
+  border-radius: 7px !important;
+  font-size: 0.875rem !important;
+  font-weight: 600 !important;
+  background: var(--color-fog) !important;
+  color: var(--color-ink) !important;
+}
+.wallet-adapter-button:not([disabled]):hover {
+  background: #fff !important;
+}
+.wallet-adapter-button-start-icon img,
+.wallet-adapter-button-start-icon {
+  width: 18px !important;
+  height: 18px !important;
+}
+.wallet-adapter-modal-wrapper {
+  background: var(--color-deck) !important;
+  border: 1px solid var(--color-rule);
+  font-family: var(--font-sans) !important;
+}
+.wallet-adapter-dropdown-list {
+  background: var(--color-deck-2) !important;
+  font-family: var(--font-sans) !important;
+}
+
+@layer components {
+table.grid-table th {
+  font-weight: 500;
+  color: var(--color-mist);
+  font-size: 0.78rem;
+  text-align: right;
+  padding: 0.6rem 0.9rem;
+  white-space: nowrap;
+}
+table.grid-table td {
+  padding: 0.8rem 0.9rem;
+  text-align: right;
+  border-top: 1px solid var(--color-rule);
+  white-space: nowrap;
+}
+table.grid-table th:first-child,
+table.grid-table td:first-child {
+  text-align: left;
+}
+}
