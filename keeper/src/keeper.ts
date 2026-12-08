@@ -159,8 +159,13 @@ async function main() {
   log(`keeper ${keeper.publicKey.toBase58()} program ${prog.programId.toBase58()} markets ${cfg.markets.length} data=${process.env.KEEPER_DATA ?? 'coingecko'}`);
 
   for (;;) {
-    const slot = await conn.getSlot();
-    const chainNow = (await conn.getBlockTime(slot)) ?? Math.floor(Date.now() / 1000);
+    // a flaky RPC must not kill the loop: fall back to wall-clock time for this pass
+    let chainNow = Math.floor(Date.now() / 1000);
+    try {
+      chainNow = (await conn.getBlockTime(await conn.getSlot())) ?? chainNow;
+    } catch (e) {
+      log(`cluster clock unavailable, using local time: ${errMsg(e)}`);
+    }
     // publish time must be newer than the last push and not ahead of the cluster clock by >30s
     const publishTs = Math.min(Math.floor(Date.now() / 1000), chainNow + 20);
 
