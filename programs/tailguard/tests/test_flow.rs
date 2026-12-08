@@ -805,3 +805,48 @@ fn stop_loss_on_short_with_partial_size_and_owner_only_cancel() {
     let err = execute(&mut env, &keeper, &t, TRIGGER_STOP_LOSS).unwrap_err();
     assert!(err.contains("StaleOracle"), "{err}");
 }
+
+#[test]
+fn trigger_from_a_closed_position_does_not_fire_on_a_reopened_one() {
+    let mut env = ready_env();
+    let t = new_trader(&mut env, 10_000 * USDC);
+    deposit(&mut env, &t, 2_000 * USDC).unwrap();
+    trade(&mut env, &t, 10_000 * T).unwrap();
+    place(&mut env, &t, TRIGGER_STOP_LOSS, P * 95 / 100, 0).unwrap();
+    // closed manually through trade: the stop-loss account stays open
+    trade(&mut env, &t, -10_000 * T).unwrap();
+    // reopened on the same side, larger
+    trade(&mut env, &t, 15_000 * T).unwrap();
+    let seq = read::<Position>(&env.svm, &t.position).open_seq;
+    assert_eq!(seq, 2);
+
+    // price falls through the old stop: executing only voids the stale order
+    push(&mut env, oracle(P * 94 / 100, T0 + 10)).unwrap();
+    let keeper = env.keeper.insecure_clone();
+    execute(&mut env, &keeper, &t, TRIGGER_STOP_LOSS).unwrap();
+    let p: Position = read(&env.svm, &t.position);
+    assert_eq!(p.size, 15_000 * T, "new position untouched");
+    assert!(env.svm.get_account(&order_pda(&t.position, TRIGGER_STOP_LOSS)).map_or(true, |a| a.lamports == 0));
+
+    // a stop placed on the new position does fire
+    place(&mut env, &t, TRIGGER_STOP_LOSS, P * 95 / 100, 0).unwrap();
+    execute(&mut env, &keeper, &t, TRIGGER_STOP_LOSS).unwrap();
+    assert_eq!(read::<Position>(&env.svm, &t.position).size, 0);
+    assert_solvent(&env);
+}
+
+#[test]
+fn lp_withdraw_exposure_counts_what_winning_traders_are_owed() {
+    let (mut env, lp) = lp_env();
+    let t = new_trader(&mut env, 10_000 * USDC);
+    deposit(&mut env, &t, 5_000 * USDC).unwrap();
+    trade(&mut env, &t, 40_000 * T).unwrap(); // $40k long against a $100k pool, cap 50%
+    // +10%: OI notional $44k needs $88k of house liquidity; the trader is owed ~$4k,
+    // so the house is worth ~$96k even though the vault's cash is ~$100k.
+    push(&mut env, oracle(P * 110 / 100, T0 + 10)).unwrap();
+    // ~$10k out: cash alone (~$90k left) would allow it, NAV (~$86k left) does not
+    let err = lp_withdraw(&mut env, &lp, 10_500 * USDC).unwrap_err();
+    assert!(err.contains("VaultExposureExceeded"), "{err}");
+    lp_withdraw(&mut env, &lp, 5_000 * USDC).unwrap();
+    assert_solvent(&env);
+}

@@ -99,6 +99,7 @@ interface PositionAcct {
   entryPrice: BN;
   collateral: BN;
   cumFundingSnapshot: BN;
+  openSeq: BN;
 }
 interface MarketAcct {
   indexPrice: BN;
@@ -115,6 +116,7 @@ interface TriggerAcct {
   kind: number;
   side: number;
   triggerPrice: BN;
+  positionSeq: BN;
 }
 
 /** Mirrors engine::trigger_fires. kind 0 = take profit, 1 = stop loss; side 1 long, -1 short. */
@@ -227,8 +229,10 @@ async function main() {
         if (!mk || !pos) continue;
         const size = BigInt(pos.size.toString());
         const sideNow = size > 0n ? 1 : size < 0n ? -1 : 0;
+        // void: the order was placed on an earlier position (closed, flipped or reopened)
+        const live = sideNow === o.side && pos.openSeq.toString() === o.positionSeq.toString();
         const fires = triggerFires(o.kind, o.side, BigInt(o.triggerPrice.toString()), BigInt(mk.indexPrice.toString()));
-        if (sideNow === o.side && !fires) continue;
+        if (live && !fires) continue;
         try {
           const sig = await prog.methods
             .executeTriggerOrder()
@@ -242,7 +246,7 @@ async function main() {
               vault: P.vault,
             })
             .rpc();
-          log(`${sideNow === o.side ? 'EXECUTED' : 'closed void'} ${o.kind === 0 ? 'TP' : 'SL'} owner ${o.owner.toBase58().slice(0, 8)} ${sig.slice(0, 8)}`);
+          log(`${live ? 'EXECUTED' : 'closed void'} ${o.kind === 0 ? 'TP' : 'SL'} owner ${o.owner.toBase58().slice(0, 8)} ${sig.slice(0, 8)}`);
         } catch (e) {
           log(`trigger execution failed: ${errMsg(e)}`);
         }

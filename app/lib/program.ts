@@ -4,7 +4,8 @@
  * lib/idl/tailguard.json is a copy of ../target/idl/tailguard.json (`pnpm sync-idl`).
  * Anchor 1.2 emits no TS types, so the decoded accounts are typed by hand below.
  */
-import { AnchorProvider, BN, Program, type Idl, type Wallet } from "@anchor-lang/core";
+import { AnchorProvider, Program, type Idl, type Wallet } from "@anchor-lang/core";
+import BN from "bn.js";
 import {
   TOKEN_PROGRAM_ID,
   createAssociatedTokenAccountIdempotentInstruction,
@@ -40,7 +41,24 @@ export const pdas = {
       [enc("position"), market.toBytes(), owner.toBytes()],
       PROGRAM_ID,
     )[0],
+  lpMint: () => PublicKey.findProgramAddressSync([enc("lp_mint")], PROGRAM_ID)[0],
+  trigger: (position: PublicKey, kind: TriggerKind) =>
+    PublicKey.findProgramAddressSync([enc("trigger"), position.toBytes(), Uint8Array.of(kind)], PROGRAM_ID)[0],
 };
+
+/** TriggerOrder.kind: 0 take-profit, 1 stop-loss. */
+export const TRIGGER_TAKE_PROFIT = 0;
+export const TRIGGER_STOP_LOSS = 1;
+export type TriggerKind = typeof TRIGGER_TAKE_PROFIT | typeof TRIGGER_STOP_LOSS;
+
+/** Account-data byte offsets (8-byte discriminator first) for getProgramAccounts filters. */
+export const OFFSETS = {
+  positionOwner: 8,
+  positionMarket: 40,
+  triggerOwner: 8,
+  triggerMarket: 40,
+  triggerPosition: 72,
+} as const;
 
 // ---------------------------------------------------------------- decoded state
 
@@ -84,6 +102,14 @@ export interface MarketState {
   fundingRatePerDayE9: bigint;
   circuitBreakerHits: number;
   paused: boolean;
+  /** Σ|size|×entry over open longs (BASE 1e6 × PRICE 1e12). */
+  longEntrySum: bigint;
+  shortEntrySum: bigint;
+  /** Cumulative traded notional, USDC units. */
+  cumVolumeUsd: bigint;
+  /** Cumulative taker fees paid into the vault (to LPs), USDC units. */
+  cumFeesUsd: bigint;
+  tradeCount: number;
 }
 
 export interface PositionAccount {
@@ -96,6 +122,25 @@ export interface PositionAccount {
   cumFundingSnapshot: bigint;
   realizedPnl: bigint;
   lastUpdateTs: number;
+  /** Bumped each time the position opens from flat or flips side. */
+  openSeq: bigint;
+}
+
+export interface TriggerOrderAccount {
+  address: PublicKey;
+  owner: PublicKey;
+  market: PublicKey;
+  position: PublicKey;
+  kind: TriggerKind;
+  /** 1 long, -1 short: the side the order was placed on. */
+  side: number;
+  triggerPrice: bigint;
+  /** Base units to close; 0 = whole position. */
+  size: bigint;
+  maxSlippageBps: number;
+  createdTs: number;
+  /** The position's openSeq when the order was placed. */
+  positionSeq: bigint;
 }
 
 type Raw = Record<string, unknown>;
@@ -162,6 +207,11 @@ export function toMarket(address: PublicKey, raw: Raw): MarketState {
     fundingRatePerDayE9: big(raw, "funding_rate_per_day"),
     circuitBreakerHits: num(raw, "circuit_breaker_hits"),
     paused: bool(raw, "paused"),
+    longEntrySum: big(raw, "long_entry_sum"),
+    shortEntrySum: big(raw, "short_entry_sum"),
+    cumVolumeUsd: big(raw, "cum_volume_usd"),
+    cumFeesUsd: big(raw, "cum_fees_usd"),
+    tradeCount: num(raw, "trade_count"),
   };
 }
 
@@ -176,6 +226,23 @@ export function toPosition(address: PublicKey, raw: Raw): PositionAccount {
     cumFundingSnapshot: big(raw, "cum_funding_snapshot"),
     realizedPnl: big(raw, "realized_pnl"),
     lastUpdateTs: num(raw, "last_update_ts"),
+    openSeq: big(raw, "open_seq"),
+  };
+}
+
+export function toTriggerOrder(address: PublicKey, raw: Raw): TriggerOrderAccount {
+  return {
+    address,
+    owner: pk(raw, "owner"),
+    market: pk(raw, "market"),
+    position: pk(raw, "position"),
+    kind: num(raw, "kind") === TRIGGER_STOP_LOSS ? TRIGGER_STOP_LOSS : TRIGGER_TAKE_PROFIT,
+    side: num(raw, "side"),
+    triggerPrice: big(raw, "trigger_price"),
+    size: big(raw, "size"),
+    maxSlippageBps: num(raw, "max_slippage_bps"),
+    createdTs: num(raw, "created_ts"),
+    positionSeq: big(raw, "position_seq"),
   };
 }
 
@@ -200,9 +267,11 @@ export function getProgram(connection: Connection, wallet?: Wallet): Program {
 }
 
 // Anchor's generic AccountNamespace is keyed by IDL names; with an untyped Idl we index by string.
+type MemcmpFilter = { memcmp: { offset: number; bytes: string } };
 type AnyAccountClient = {
   fetchNullable(a: PublicKey): Promise<Raw | null>;
-  all(): Promise<{ publicKey: PublicKey; account: Raw }[]>;
+  fetchMultiple(a: PublicKey[]): Promise<(Raw | null)[]>;
+  all(filters?: MemcmpFilter[]): Promise<{ publicKey: PublicKey; account: Raw }[]>;
 };
 const accountClient = (program: Program, name: string) =>
   (program.account as unknown as Record<string, AnyAccountClient>)[name]!;
@@ -234,6 +303,53 @@ export async function fetchPosition(
   return raw ? toPosition(address, raw) : null;
 }
 
+/** Every Position account owned by `owner`, across all markets. */
+export async function fetchPositionsByOwner(program: Program, owner: PublicKey): Promise<PositionAccount[]> {
+  const all = await accountClient(program, "position").all([
+    { memcmp: { offset: OFFSETS.positionOwner, bytes: owner.toBase58() } },
+  ]);
+  return all.map(({ publicKey, account }) => toPosition(publicKey, account));
+}
+
+export async function fetchTriggerOrders(
+  program: Program,
+  by: { owner?: PublicKey; market?: PublicKey; position?: PublicKey },
+): Promise<TriggerOrderAccount[]> {
+  const filters: MemcmpFilter[] = [];
+  if (by.owner) filters.push({ memcmp: { offset: OFFSETS.triggerOwner, bytes: by.owner.toBase58() } });
+  if (by.market) filters.push({ memcmp: { offset: OFFSETS.triggerMarket, bytes: by.market.toBase58() } });
+  if (by.position) filters.push({ memcmp: { offset: OFFSETS.triggerPosition, bytes: by.position.toBase58() } });
+  const all = await accountClient(program, "triggerOrder").all(filters);
+  return all.map(({ publicKey, account }) => toTriggerOrder(publicKey, account));
+}
+
+/** The (at most two) trigger orders of one position, by PDA. */
+export async function fetchPositionTriggers(
+  program: Program,
+  position: PublicKey,
+): Promise<{ tp: TriggerOrderAccount | null; sl: TriggerOrderAccount | null }> {
+  const tpAddr = pdas.trigger(position, TRIGGER_TAKE_PROFIT);
+  const slAddr = pdas.trigger(position, TRIGGER_STOP_LOSS);
+  const [tp, sl] = await accountClient(program, "triggerOrder").fetchMultiple([tpAddr, slAddr]);
+  return { tp: tp ? toTriggerOrder(tpAddr, tp) : null, sl: sl ? toTriggerOrder(slAddr, sl) : null };
+}
+
+export interface LpPoolState {
+  /** Vault token balance (trader collateral + house liquidity), USDC units. */
+  vaultAmount: bigint;
+  /** LP mint supply (6 decimals); null when the LP mint isn't initialized. */
+  lpSupply: bigint | null;
+}
+
+export async function fetchLpPool(connection: Connection): Promise<LpPoolState> {
+  const [vault, lpMint] = await connection.getMultipleAccountsInfo([pdas.vault(), pdas.lpMint()], "confirmed");
+  // SPL token account: amount at offset 64; mint: supply at offset 36 (both u64 LE).
+  const vaultAmount = vault && vault.data.length >= 72 ? vault.data.readBigUInt64LE(64) : 0n;
+  const lpSupply = lpMint && lpMint.data.length >= 44 ? lpMint.data.readBigUInt64LE(36) : null;
+  return { vaultAmount, lpSupply };
+}
+
+/** SPL balance of `owner`'s ATA for `mint` (USDC or the LP token); 0 if the ATA is missing. */
 export async function fetchUsdcBalance(
   connection: Connection,
   mint: PublicKey,
@@ -374,6 +490,105 @@ export async function ixLiquidate(
     createAssociatedTokenAccountIdempotentInstruction(liquidator, ata, liquidator, collateralMint),
     ix,
   ];
+}
+
+/**
+ * lp_deposit / lp_withdraw: every Market of the exchange goes in remaining_accounts
+ * (readonly, each exactly once) so the program can price NAV across all of them.
+ */
+function lpAccounts(owner: PublicKey, collateralMint: PublicKey) {
+  return {
+    owner,
+    exchange: pdas.exchange(),
+    collateralMint,
+    vault: pdas.vault(),
+    lpMint: pdas.lpMint(),
+    ownerToken: getAssociatedTokenAddressSync(collateralMint, owner),
+    ownerLp: getAssociatedTokenAddressSync(pdas.lpMint(), owner),
+    tokenProgram: TOKEN_PROGRAM_ID,
+  };
+}
+
+type RemainingBuilder = MethodBuilder & {
+  remainingAccounts(a: { pubkey: PublicKey; isSigner: boolean; isWritable: boolean }[]): RemainingBuilder;
+};
+
+const marketMetas = (markets: PublicKey[]) =>
+  markets.map((pubkey) => ({ pubkey, isSigner: false, isWritable: false }));
+
+/** Creates both ATAs idempotently, then lp_deposit. */
+export async function ixLpDeposit(
+  program: Program,
+  owner: PublicKey,
+  collateralMint: PublicKey,
+  markets: PublicKey[],
+  amount: bigint,
+): Promise<TransactionInstruction[]> {
+  const a = lpAccounts(owner, collateralMint);
+  const ix = await (method(program, "lpDeposit", bn(amount)).accountsPartial(a) as RemainingBuilder)
+    .remainingAccounts(marketMetas(markets))
+    .instruction();
+  return [createAssociatedTokenAccountIdempotentInstruction(owner, a.ownerLp, owner, a.lpMint), ix];
+}
+
+export async function ixLpWithdraw(
+  program: Program,
+  owner: PublicKey,
+  collateralMint: PublicKey,
+  markets: PublicKey[],
+  shares: bigint,
+): Promise<TransactionInstruction[]> {
+  const a = lpAccounts(owner, collateralMint);
+  const ix = await (method(program, "lpWithdraw", bn(shares)).accountsPartial(a) as RemainingBuilder)
+    .remainingAccounts(marketMetas(markets))
+    .instruction();
+  return [
+    createAssociatedTokenAccountIdempotentInstruction(owner, a.ownerToken, owner, collateralMint),
+    createAssociatedTokenAccountIdempotentInstruction(owner, a.ownerLp, owner, a.lpMint),
+    ix,
+  ];
+}
+
+export async function ixPlaceTrigger(
+  program: Program,
+  owner: PublicKey,
+  market: PublicKey,
+  args: { kind: TriggerKind; triggerPrice: bigint; size: bigint; maxSlippageBps: number },
+): Promise<TransactionInstruction> {
+  const position = pdas.position(market, owner);
+  return method(program, "placeTriggerOrder", args.kind, bn(args.triggerPrice), bn(args.size), args.maxSlippageBps)
+    .accountsPartial({
+      owner,
+      exchange: pdas.exchange(),
+      market,
+      position,
+      order: pdas.trigger(position, args.kind),
+      systemProgram: SystemProgram.programId,
+    })
+    .instruction();
+}
+
+export async function ixCancelTrigger(program: Program, owner: PublicKey, order: PublicKey): Promise<TransactionInstruction> {
+  return method(program, "cancelTriggerOrder").accountsPartial({ owner, order }).instruction();
+}
+
+/** Permissionless: anyone may execute an order whose trigger has been crossed (or void it). */
+export async function ixExecuteTrigger(
+  program: Program,
+  executor: PublicKey,
+  order: Pick<TriggerOrderAccount, "address" | "owner" | "market" | "position">,
+): Promise<TransactionInstruction> {
+  return method(program, "executeTriggerOrder")
+    .accountsPartial({
+      executor,
+      exchange: pdas.exchange(),
+      market: order.market,
+      position: order.position,
+      order: order.address,
+      owner: order.owner,
+      vault: pdas.vault(),
+    })
+    .instruction();
 }
 
 /**

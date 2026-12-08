@@ -62,8 +62,8 @@ An Anchor program (`programs/tailguard`, Anchor 1.2) holds collateral and runs e
 - **Trade checks.** Fresh oracle, slippage bound, and for risk-increasing trades: confidence within limit, equity ≥ IM, per-side OI ≤ cap, and total OI ≤ a fraction of house liquidity. Reduce-only trades always go through.
 - **Pricing and funding.** Synthetix-v2-style skew premium on fills (you pay for skew you add, earn on skew you remove); funding accrues continuously from skew at 1e21 precision and settles into collateral on every touch. All rounding goes against the trader; tests check that a round trip never profits and that splitting an order never beats a single order.
 - **Permissionless liquidation** at index when equity < MM, with a fee to the liquidator and bad debt tracked explicitly.
-- **LP pool.** `lp_deposit` / `lp_withdraw` mint and burn LP tokens against the pool's NAV = vault − trader collateral − traders' unrealized PnL across **every** market (all markets must be passed, each once, so none can be hidden). Netting unrealized PnL stops a late LP from absorbing an earlier trader's win (a test shows that without it the late LP loses ~$2k on a $100k deposit). Virtual shares defeat the first-depositor inflation attack, markets with open interest need a fresh oracle, and withdrawals can't pull liquidity out from under open positions.
-- **Take-profit / stop-loss.** `place_trigger_order` stores the order in a PDA; `execute_trigger_order` is permissionless and runs the shared trade path reduce-only with a slippage bound. An order is void if its position closed or flipped side.
+- **LP pool.** `lp_deposit` / `lp_withdraw` mint and burn LP tokens against the pool's NAV = vault − trader collateral − traders' unrealized PnL across **every** market (all markets must be passed, each once, so none can be hidden). Netting unrealized PnL stops a late LP from absorbing an earlier trader's win (a test shows that without it the late LP loses ~$2k on a $100k deposit). Virtual shares defeat the first-depositor inflation attack, markets with open interest need a fresh oracle, and withdrawals can't pull liquidity out from under open positions: the check counts what winning traders are owed, not just the vault's cash.
+- **Take-profit / stop-loss.** `place_trigger_order` stores the order in a PDA; `execute_trigger_order` is permissionless and runs the shared trade path reduce-only with a slippage bound. An order is bound to the position it was placed on through `Position.open_seq` (bumped on every open from flat or side flip), so a TP/SL left behind by a manual close or liquidation never fires on a later position; executing it just closes it.
 - **Stats on-chain.** Each market tracks cumulative volume, fees and trade count.
 - **Devnet faucet.** Test USDC is minted by a faucet PDA (≤10k per call), so anyone can try it with a devnet wallet.
 - **Pull crank.** `app/api/crank` pushes a fresh oracle and runs liquidations whenever someone has a market page open, so the hosted app works without an always-on server. `keeper/` runs the same loop for every market.
@@ -78,7 +78,7 @@ CoinGecko onchain API ──► risk/ (engine, pure TS) ──► keeper/ or app
 
 | Dir | What | Tests |
 |---|---|---|
-| `programs/tailguard` | Anchor program: 18 instructions (trading, LP pool, trigger orders), fixed-point math, engine | 20 unit + 19 LiteSVM end-to-end |
+| `programs/tailguard` | Anchor program: 18 instructions (trading, LP pool, trigger orders), fixed-point math, engine | 21 unit + 21 LiteSVM end-to-end |
 | `risk/` | Risk engine + CoinGecko client + CLI | 67 vitest |
 | `keeper/` | Bootstrap (mint, exchange, markets, LP mint, house liquidity as first LP) and keeper loop (oracles, liquidations, trigger orders) | typecheck |
 | `app/` | Next.js 16 UI, API routes, on-demand crank, smoke test | 23 vitest + on-chain smoke |

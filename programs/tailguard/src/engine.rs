@@ -131,6 +131,15 @@ pub fn lp_assets_for_shares(shares: u64, nav: u64, supply: u64) -> MathResult<u6
     u64::try_from(a).map_err(|_| TailguardError::MathOverflow)
 }
 
+/// Advance `open_seq` when a trade opens the position from flat or flips its side.
+pub fn note_open(p: &mut Position, size_before: i64) {
+    let opened = size_before == 0 && p.size != 0;
+    let flipped = size_before != 0 && p.size != 0 && (size_before > 0) != (p.size > 0);
+    if opened || flipped {
+        p.open_seq = p.open_seq.wrapping_add(1);
+    }
+}
+
 /// Whether a trigger order fires at `index` for a position on `side` (1 long, -1 short).
 pub fn trigger_fires(kind: u8, side: i8, trigger_price: u64, index: u64) -> bool {
     match (kind, side > 0) {
@@ -338,7 +347,30 @@ mod tests {
             cum_funding_snapshot: 0,
             realized_pnl: 0,
             last_update_ts: 0,
+            open_seq: 0,
         }
+    }
+
+    #[test]
+    fn open_seq_moves_on_open_and_flip_only() {
+        let mut p = position(0);
+        note_open(&mut p, 0);
+        assert_eq!(p.open_seq, 0, "still flat");
+        p.size = 5;
+        note_open(&mut p, 0);
+        assert_eq!(p.open_seq, 1, "opened");
+        p.size = 9;
+        note_open(&mut p, 5);
+        assert_eq!(p.open_seq, 1, "increase");
+        p.size = 0;
+        note_open(&mut p, 9);
+        assert_eq!(p.open_seq, 1, "close");
+        p.size = 3;
+        note_open(&mut p, 0);
+        assert_eq!(p.open_seq, 2, "reopened");
+        p.size = -2;
+        note_open(&mut p, 3);
+        assert_eq!(p.open_seq, 3, "flipped");
     }
 
     #[test]

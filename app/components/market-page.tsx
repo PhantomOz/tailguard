@@ -19,15 +19,9 @@ import { e12ToNumber } from "@/lib/perp-math";
 import { fmtBps, fmtPct, fmtPrice } from "@/lib/format";
 import { useOhlcv, useRisk } from "@/lib/use-api";
 import marketsJson from "@/lib/markets.json";
+import { useNow } from "@/lib/use-now";
 
-export function useNow(ms = 1000): number {
-  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
-  useEffect(() => {
-    const id = setInterval(() => setNow(Math.floor(Date.now() / 1000)), ms);
-    return () => clearInterval(id);
-  }, [ms]);
-  return now;
-}
+export { useNow };
 
 export function MarketPage({ symbol }: { symbol: string }) {
   const cfg = marketsJson.markets.find((m) => m.symbol === symbol.toUpperCase());
@@ -58,8 +52,8 @@ function useCrank(symbol: string, onPushed: () => void) {
       if (document.visibilityState !== "visible") return;
       try {
         const r = await fetch(`/api/crank?symbol=${symbol}`, { method: "POST" });
-        const j = (await r.json()) as { pushed?: boolean; liquidated?: string[] };
-        if (alive && (j.pushed || (j.liquidated?.length ?? 0) > 0)) onPushed();
+        const j = (await r.json()) as { pushed?: boolean; liquidated?: string[]; executed?: string[] };
+        if (alive && (j.pushed || (j.liquidated?.length ?? 0) > 0 || (j.executed?.length ?? 0) > 0)) onPushed();
       } catch {
         /* crank is best-effort */
       }

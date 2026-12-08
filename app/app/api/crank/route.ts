@@ -6,7 +6,9 @@
  * is underwater. Open market pages call POST /api/crank?symbol=BONK; the server
  *   1. pushes the risk engine's current output on-chain if the stored oracle is
  *      older than MIN_PUSH_INTERVAL_SECS (only LIVE CoinGecko data is ever pushed),
- *   2. liquidates any position in that market below maintenance margin.
+ *   2. liquidates any position in that market below maintenance margin,
+ *   3. executes take-profit / stop-loss orders whose trigger the index has crossed, and
+ *      closes orders whose position has since closed or changed side.
  * The standalone keeper (keeper/) does the same on a loop for every market.
  *
  * Needs KEEPER_SECRET_KEY (JSON byte array of the exchange's keeper keypair).
@@ -17,7 +19,8 @@ import { Connection, Keypair, PublicKey, Transaction, VersionedTransaction } fro
 import { getAssociatedTokenAddressSync, createAssociatedTokenAccountIdempotentInstruction, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import type { Program, Wallet } from "@anchor-lang/core";
 import { findMarket, getEntry } from "@/lib/server/data";
-import { fetchExchange, fetchMarket, getProgram, pdas, toPosition } from "@/lib/program";
+import { OFFSETS, fetchExchange, fetchMarket, getProgram, ixExecuteTrigger, pdas, toPosition, toTriggerOrder } from "@/lib/program";
+import { triggerFires, triggerOrderVoid } from "@/lib/lp-math";
 import { equity, fundingOwed, maintenanceMargin, projectedCumFunding } from "@/lib/perp-math";
 
 export const dynamic = "force-dynamic";
@@ -70,7 +73,11 @@ export async function POST(req: NextRequest) {
   const market = await fetchMarket(program, baseMint);
   if (!market) return NextResponse.json({ pushed: false, reason: "market not on chain" });
 
-  const out: { pushed: boolean; reason?: string; signature?: string; liquidated: string[] } = { pushed: false, liquidated: [] };
+  const out: { pushed: boolean; reason?: string; signature?: string; liquidated: string[]; executed: string[] } = {
+    pushed: false,
+    liquidated: [],
+    executed: [],
+  };
 
   // 1. oracle
   if (now - market.lastOracleTs < MIN_PUSH_INTERVAL_SECS) {
@@ -157,6 +164,46 @@ export async function POST(req: NextRequest) {
     }
   } catch (e) {
     console.error("[crank] liquidation scan failed", e instanceof Error ? e.message : e);
+  }
+
+  // 3. trigger orders in this market (TriggerOrder stores `market` at offset 8 + 32)
+  try {
+    const fresh = (await fetchMarket(program, baseMint)) ?? market;
+    const stale = fresh.lastOracleTs === 0 || now - fresh.lastOracleTs > fresh.maxStalenessSecs;
+    const orders = await conn.getProgramAccounts(program.programId, {
+      filters: [{ memcmp: { offset: OFFSETS.triggerMarket, bytes: fresh.address.toBase58() } }],
+    });
+    const decoded = orders.flatMap((a) => {
+      try {
+        return [toTriggerOrder(a.pubkey, program.coder.accounts.decode("TriggerOrder", a.account.data))];
+      } catch {
+        return [];
+      }
+    });
+    if (decoded.length > 0) {
+      const positions = await conn.getMultipleAccountsInfo(decoded.map((o) => o.position), "confirmed");
+      for (const [i, o] of decoded.entries()) {
+        const info = positions[i];
+        let pos: ReturnType<typeof toPosition> | null = null;
+        if (info) {
+          try {
+            pos = toPosition(o.position, program.coder.accounts.decode("Position", info.data));
+          } catch {
+            continue;
+          }
+        }
+        const voided = triggerOrderVoid(o, pos); // program just closes the order, no oracle needed
+        if (!voided && (stale || fresh.paused || !triggerFires(o.kind, o.side, o.triggerPrice, fresh.indexPrice))) continue;
+        try {
+          const ix = await ixExecuteTrigger(program, kp.publicKey, o);
+          out.executed.push(await program.provider.sendAndConfirm!(new Transaction().add(ix)));
+        } catch (e) {
+          console.error("[crank] trigger execution failed", o.address.toBase58(), e instanceof Error ? e.message : e);
+        }
+      }
+    }
+  } catch (e) {
+    console.error("[crank] trigger scan failed", e instanceof Error ? e.message : e);
   }
 
   return NextResponse.json(out);

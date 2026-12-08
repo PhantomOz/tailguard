@@ -115,6 +115,9 @@ pub struct Position {
     pub cum_funding_snapshot: i128,
     pub realized_pnl: i64,
     pub last_update_ts: i64,
+    /// Bumped each time the position opens from flat or flips side, so trigger
+    /// orders placed on an earlier position can't fire on a later one.
+    pub open_seq: u64,
 }
 
 /// Take-profit (kind 0) or stop-loss (kind 1) on a position. Anyone may execute
@@ -128,6 +131,8 @@ pub struct TriggerOrder {
     pub position: Pubkey,
     pub bump: u8,
     pub kind: u8,
+    /// `Position::open_seq` when the order was placed.
+    pub position_seq: u64,
     /// Side of the position the order was placed on: 1 long, -1 short. If the
     /// position has since flipped, the order is void and only gets closed.
     pub side: i8,

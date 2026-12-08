@@ -57,13 +57,15 @@ pub struct PoolState {
     pub total_oi_notional: u128,
 }
 
-pub fn pool_state<'info>(
+/// NAV (possibly non-positive) and OI notional. Validates the market set and,
+/// for markets with open interest, oracle freshness.
+fn pool_state_raw<'info>(
     exchange_key: &Pubkey,
     ex: &Exchange,
     vault_amount: u64,
     markets: &'info [AccountInfo<'info>],
     now: i64,
-) -> Result<PoolState> {
+) -> Result<(i128, u128)> {
     require!(markets.len() == ex.market_count as usize, TailguardError::IncompleteMarketSet);
     let mut upnl: i128 = 0;
     let mut total_oi_notional: u128 = 0;
@@ -86,6 +88,17 @@ pub fn pool_state<'info>(
         }
     }
     let nav = (vault_amount as i128) - (ex.total_trader_collateral as i128) - upnl;
+    Ok((nav, total_oi_notional))
+}
+
+pub fn pool_state<'info>(
+    exchange_key: &Pubkey,
+    ex: &Exchange,
+    vault_amount: u64,
+    markets: &'info [AccountInfo<'info>],
+    now: i64,
+) -> Result<PoolState> {
+    let (nav, total_oi_notional) = pool_state_raw(exchange_key, ex, vault_amount, markets, now)?;
     require!(nav > 0, TailguardError::LpNavNonPositive);
     Ok(PoolState { nav: u64::try_from(nav).map_err(|_| error!(TailguardError::MathOverflow))?, total_oi_notional })
 }
@@ -94,15 +107,12 @@ pub fn handle_lp_deposit<'info>(ctx: Context<'info, LpAction<'info>>, amount: u6
     require!(amount > 0, TailguardError::ZeroAmount);
     let now = Clock::get()?.unix_timestamp;
     let a = &ctx.accounts;
-    let st = pool_state(&a.exchange.key(), &a.exchange, a.vault.amount, ctx.remaining_accounts, now)
-        .or_else(|e| {
-            // an empty pool (no house liquidity yet, no open interest) starts at NAV 0
-            if a.vault.amount == a.exchange.total_trader_collateral && a.lp_mint.supply == 0 {
-                Ok(PoolState { nav: 0, total_oi_notional: 0 })
-            } else {
-                Err(e)
-            }
-        })?;
+    // Market-set and freshness checks always apply; only a zero NAV on a pool
+    // that has never been funded (no house liquidity, no shares) is allowed.
+    let (raw_nav, _) = pool_state_raw(&a.exchange.key(), &a.exchange, a.vault.amount, ctx.remaining_accounts, now)?;
+    let empty = raw_nav == 0 && a.vault.amount == a.exchange.total_trader_collateral && a.lp_mint.supply == 0;
+    require!(raw_nav > 0 || empty, TailguardError::LpNavNonPositive);
+    let st = PoolState { nav: if empty { 0 } else { u64::try_from(raw_nav).map_err(|_| error!(TailguardError::MathOverflow))? }, total_oi_notional: 0 };
     let supply = a.lp_mint.supply;
     let shares = engine::lp_shares_for_deposit(amount, st.nav, supply)?;
     require!(shares > 0, TailguardError::ZeroAmount);
@@ -149,11 +159,10 @@ pub fn handle_lp_withdraw<'info>(ctx: Context<'info, LpAction<'info>>, shares: u
 
     // LPs can't pull liquidity out from under open positions: the remaining house
     // liquidity must still cover open interest at the exchange's exposure ratio.
-    let house_after = a
-        .vault
-        .amount
-        .saturating_sub(a.exchange.total_trader_collateral)
-        .saturating_sub(amount) as u128;
+    // House liquidity is net of what winning traders are owed (NAV), and never
+    // credited with traders' unrealized losses beyond the cash actually held.
+    let cash_house = a.vault.amount.saturating_sub(a.exchange.total_trader_collateral);
+    let house_after = cash_house.min(st.nav).saturating_sub(amount) as u128;
     require!(
         st.total_oi_notional
             .checked_mul(BPS)

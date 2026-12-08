@@ -1,5 +1,5 @@
 {
-  "address": "GEAfyc15ubrgNdDvEs8NdE6zbKg41S58yk2LSJ2AUCMo",
+  "address": "2Q7nm4YKuMp856QMy1KZAXi33Wbd6pgpBSEZss8562eP",
   "metadata": {
     "name": "tailguard",
     "version": "0.1.0",
@@ -7,6 +7,34 @@
     "description": "Created with Anchor"
   },
   "instructions": [
+    {
+      "name": "cancel_trigger_order",
+      "discriminator": [
+        144,
+        84,
+        67,
+        39,
+        27,
+        25,
+        202,
+        141
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "order"
+          ]
+        },
+        {
+          "name": "order",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
     {
       "name": "create_market",
       "discriminator": [
@@ -211,6 +239,108 @@
       ]
     },
     {
+      "name": "execute_trigger_order",
+      "discriminator": [
+        105,
+        10,
+        104,
+        136,
+        215,
+        134,
+        84,
+        171
+      ],
+      "accounts": [
+        {
+          "name": "executor",
+          "signer": true
+        },
+        {
+          "name": "exchange",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  101,
+                  120,
+                  99,
+                  104,
+                  97,
+                  110,
+                  103,
+                  101
+                ]
+              }
+            ]
+          },
+          "relations": [
+            "market"
+          ]
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "relations": [
+            "position",
+            "order"
+          ]
+        },
+        {
+          "name": "position",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  115,
+                  105,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              },
+              {
+                "kind": "account",
+                "path": "position.owner",
+                "account": "Position"
+              }
+            ]
+          },
+          "relations": [
+            "order"
+          ]
+        },
+        {
+          "name": "order",
+          "writable": true
+        },
+        {
+          "name": "owner",
+          "writable": true,
+          "relations": [
+            "order"
+          ]
+        },
+        {
+          "name": "vault",
+          "relations": [
+            "exchange"
+          ]
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "faucet",
       "discriminator": [
         0,
@@ -353,6 +483,78 @@
           "type": "u64"
         }
       ]
+    },
+    {
+      "name": "init_lp_mint",
+      "discriminator": [
+        81,
+        163,
+        61,
+        208,
+        217,
+        152,
+        96,
+        117
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "exchange"
+          ]
+        },
+        {
+          "name": "exchange",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  101,
+                  120,
+                  99,
+                  104,
+                  97,
+                  110,
+                  103,
+                  101
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "lp_mint",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  112,
+                  95,
+                  109,
+                  105,
+                  110,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
     },
     {
       "name": "initialize_exchange",
@@ -537,6 +739,192 @@
       "args": []
     },
     {
+      "name": "lp_deposit",
+      "docs": [
+        "Provide house liquidity. Pass every market as a remaining account."
+      ],
+      "discriminator": [
+        27,
+        77,
+        210,
+        69,
+        12,
+        43,
+        148,
+        16
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true
+        },
+        {
+          "name": "exchange",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  101,
+                  120,
+                  99,
+                  104,
+                  97,
+                  110,
+                  103,
+                  101
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "collateral_mint",
+          "relations": [
+            "exchange"
+          ]
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "relations": [
+            "exchange"
+          ]
+        },
+        {
+          "name": "lp_mint",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  112,
+                  95,
+                  109,
+                  105,
+                  110,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "owner_token",
+          "writable": true
+        },
+        {
+          "name": "owner_lp",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "lp_withdraw",
+      "docs": [
+        "Redeem LP shares. Pass every market as a remaining account."
+      ],
+      "discriminator": [
+        205,
+        206,
+        130,
+        170,
+        173,
+        51,
+        11,
+        169
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true
+        },
+        {
+          "name": "exchange",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  101,
+                  120,
+                  99,
+                  104,
+                  97,
+                  110,
+                  103,
+                  101
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "collateral_mint",
+          "relations": [
+            "exchange"
+          ]
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "relations": [
+            "exchange"
+          ]
+        },
+        {
+          "name": "lp_mint",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  112,
+                  95,
+                  109,
+                  105,
+                  110,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "owner_token",
+          "writable": true
+        },
+        {
+          "name": "owner_lp",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "shares",
+          "type": "u64"
+        }
+      ]
+    },
+    {
       "name": "open_position_account",
       "discriminator": [
         82,
@@ -615,6 +1003,112 @@
         }
       ],
       "args": []
+    },
+    {
+      "name": "place_trigger_order",
+      "discriminator": [
+        32,
+        156,
+        50,
+        188,
+        232,
+        159,
+        112,
+        236
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "position"
+          ]
+        },
+        {
+          "name": "exchange",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  101,
+                  120,
+                  99,
+                  104,
+                  97,
+                  110,
+                  103,
+                  101
+                ]
+              }
+            ]
+          },
+          "relations": [
+            "market"
+          ]
+        },
+        {
+          "name": "market",
+          "relations": [
+            "position"
+          ]
+        },
+        {
+          "name": "position",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  115,
+                  105,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "order",
+          "writable": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "kind",
+          "type": "u8"
+        },
+        {
+          "name": "trigger_price",
+          "type": "u64"
+        },
+        {
+          "name": "size",
+          "type": "u64"
+        },
+        {
+          "name": "max_slippage_bps",
+          "type": "u16"
+        }
+      ]
     },
     {
       "name": "push_oracle",
@@ -1053,6 +1547,19 @@
         247,
         208
       ]
+    },
+    {
+      "name": "TriggerOrder",
+      "discriminator": [
+        236,
+        61,
+        42,
+        190,
+        152,
+        12,
+        106,
+        116
+      ]
     }
   ],
   "events": [
@@ -1083,6 +1590,32 @@
       ]
     },
     {
+      "name": "LpDeposited",
+      "discriminator": [
+        85,
+        211,
+        184,
+        159,
+        176,
+        224,
+        28,
+        72
+      ]
+    },
+    {
+      "name": "LpWithdrawn",
+      "discriminator": [
+        188,
+        10,
+        43,
+        60,
+        223,
+        238,
+        51,
+        153
+      ]
+    },
+    {
       "name": "OracleUpdated",
       "discriminator": [
         138,
@@ -1106,6 +1639,45 @@
         79,
         179,
         80
+      ]
+    },
+    {
+      "name": "TriggerClosed",
+      "discriminator": [
+        76,
+        234,
+        12,
+        4,
+        240,
+        25,
+        121,
+        132
+      ]
+    },
+    {
+      "name": "TriggerExecuted",
+      "discriminator": [
+        11,
+        230,
+        11,
+        158,
+        235,
+        50,
+        186,
+        112
+      ]
+    },
+    {
+      "name": "TriggerPlaced",
+      "discriminator": [
+        168,
+        173,
+        202,
+        76,
+        152,
+        169,
+        172,
+        181
       ]
     }
   ],
@@ -1214,6 +1786,26 @@
       "code": 6020,
       "name": "VaultInsufficient",
       "msg": "Vault does not hold enough tokens"
+    },
+    {
+      "code": 6021,
+      "name": "IncompleteMarketSet",
+      "msg": "Pass every market of the exchange exactly once"
+    },
+    {
+      "code": 6022,
+      "name": "LpNavNonPositive",
+      "msg": "LP pool value is not positive"
+    },
+    {
+      "code": 6023,
+      "name": "TriggerNotReached",
+      "msg": "Trigger price not reached"
+    },
+    {
+      "code": 6024,
+      "name": "InvalidTriggerOrder",
+      "msg": "Invalid trigger order"
     }
   ],
   "types": [
@@ -1392,6 +1984,62 @@
       }
     },
     {
+      "name": "LpDeposited",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "shares",
+            "type": "u64"
+          },
+          {
+            "name": "nav_before",
+            "type": "u64"
+          },
+          {
+            "name": "supply_before",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LpWithdrawn",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "shares",
+            "type": "u64"
+          },
+          {
+            "name": "nav_before",
+            "type": "u64"
+          },
+          {
+            "name": "supply_before",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
       "name": "Market",
       "type": {
         "kind": "struct",
@@ -1509,6 +2157,39 @@
           {
             "name": "circuit_breaker_hits",
             "type": "u32"
+          },
+          {
+            "name": "long_entry_sum",
+            "docs": [
+              "Σ |size| × entry_price over open longs (BASE_SCALE × PRICE_SCALE). With `oi_long`",
+              "this gives traders' unrealized PnL, which the LP share price must net out."
+            ],
+            "type": "u128"
+          },
+          {
+            "name": "short_entry_sum",
+            "docs": [
+              "Σ |size| × entry_price over open shorts."
+            ],
+            "type": "u128"
+          },
+          {
+            "name": "cum_volume_usd",
+            "docs": [
+              "Cumulative traded notional, USD (1e6), trades and liquidations."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "cum_fees_usd",
+            "docs": [
+              "Cumulative taker fees, USD (1e6). Paid to the vault, i.e. to LPs."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "trade_count",
+            "type": "u64"
           }
         ]
       }
@@ -1712,6 +2393,14 @@
           {
             "name": "last_update_ts",
             "type": "i64"
+          },
+          {
+            "name": "open_seq",
+            "docs": [
+              "Bumped each time the position opens from flat or flips side, so trigger",
+              "orders placed on an earlier position can't fire on a later one."
+            ],
+            "type": "u64"
           }
         ]
       }
@@ -1767,6 +2456,172 @@
           }
         ]
       }
+    },
+    {
+      "name": "TriggerClosed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "kind",
+            "type": "u8"
+          },
+          {
+            "name": "reason",
+            "docs": [
+              "0 = cancelled by owner, 1 = void (position closed or flipped)"
+            ],
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "TriggerExecuted",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "executor",
+            "type": "pubkey"
+          },
+          {
+            "name": "kind",
+            "type": "u8"
+          },
+          {
+            "name": "trigger_price",
+            "type": "u64"
+          },
+          {
+            "name": "index_price",
+            "type": "u64"
+          },
+          {
+            "name": "size_delta",
+            "type": "i64"
+          },
+          {
+            "name": "fill_price",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "TriggerOrder",
+      "docs": [
+        "Take-profit (kind 0) or stop-loss (kind 1) on a position. Anyone may execute",
+        "it once the index crosses `trigger_price`; it closes `size` (0 = the whole",
+        "position) reduce-only, within `max_slippage_bps` of the index."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "position",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "kind",
+            "type": "u8"
+          },
+          {
+            "name": "position_seq",
+            "docs": [
+              "`Position::open_seq` when the order was placed."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "side",
+            "docs": [
+              "Side of the position the order was placed on: 1 long, -1 short. If the",
+              "position has since flipped, the order is void and only gets closed."
+            ],
+            "type": "i8"
+          },
+          {
+            "name": "trigger_price",
+            "type": "u64"
+          },
+          {
+            "name": "size",
+            "docs": [
+              "Base units to close (BASE_SCALE); 0 = everything."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "max_slippage_bps",
+            "type": "u16"
+          },
+          {
+            "name": "created_ts",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "TriggerPlaced",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "kind",
+            "type": "u8"
+          },
+          {
+            "name": "side",
+            "type": "i8"
+          },
+          {
+            "name": "trigger_price",
+            "type": "u64"
+          },
+          {
+            "name": "size",
+            "type": "u64"
+          }
+        ]
+      }
     }
   ],
   "constants": [
@@ -1781,6 +2636,11 @@
       "value": "[102, 97, 117, 99, 101, 116]"
     },
     {
+      "name": "LP_MINT_SEED",
+      "type": "bytes",
+      "value": "[108, 112, 95, 109, 105, 110, 116]"
+    },
+    {
       "name": "MARKET_SEED",
       "type": "bytes",
       "value": "[109, 97, 114, 107, 101, 116]"
@@ -1789,6 +2649,11 @@
       "name": "POSITION_SEED",
       "type": "bytes",
       "value": "[112, 111, 115, 105, 116, 105, 111, 110]"
+    },
+    {
+      "name": "TRIGGER_SEED",
+      "type": "bytes",
+      "value": "[116, 114, 105, 103, 103, 101, 114]"
     },
     {
       "name": "VAULT_SEED",

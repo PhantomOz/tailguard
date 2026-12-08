@@ -183,8 +183,10 @@ pub fn apply_trade(
     engine::accrue_funding(m, now)?;
 
     let before = p.collateral;
+    let size_before = p.size;
     let (funding_paid, bad_funding) = engine::settle_funding(p, m)?;
     let out = engine::execute_trade(m, p, size_delta, ex.taker_fee_bps)?;
+    engine::note_open(p, size_before);
 
     if size_delta > 0 {
         require!(out.fill_price <= acceptable_price, TailguardError::SlippageExceeded);

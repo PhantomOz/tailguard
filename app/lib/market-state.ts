@@ -62,6 +62,11 @@ export function previewMarket(
     fundingRatePerDayE9: fundingRate(oiLong - oiShort, index, skewScale, maxFunding),
     circuitBreakerHits: 0,
     paused: !report.eligible,
+    longEntrySum: 0n,
+    shortEntrySum: 0n,
+    cumVolumeUsd: 0n,
+    cumFeesUsd: 0n,
+    tradeCount: 0,
   };
 }
 

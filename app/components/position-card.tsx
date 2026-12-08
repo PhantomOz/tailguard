@@ -4,8 +4,9 @@ import { useWallet } from "@solana/wallet-adapter-react";
 import { Transaction, type PublicKey } from "@solana/web3.js";
 import { useState } from "react";
 import { useChain } from "./chain-provider";
+import { TriggerOrders, usePositionTriggers } from "./trigger-orders";
 import type { MarketView } from "@/lib/market-state";
-import { ixDeposit, ixTrade, ixWithdraw, type PositionAccount } from "@/lib/program";
+import { ixCancelTrigger, ixDeposit, ixTrade, ixWithdraw, type PositionAccount } from "@/lib/program";
 import type { PositionMetrics, TradingState } from "@/lib/position-metrics";
 import {
   acceptablePrice,
@@ -47,6 +48,7 @@ export function PositionCard({
   const chain = useChain();
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  const triggers = usePositionTriggers(position && position.size !== 0n ? position.address : null);
 
   const head = (
     <div className="panel-head">
@@ -120,6 +122,10 @@ export function PositionCard({
     const tx = new Transaction().add(
       await ixTrade(chain.program, publicKey, marketPda, chain.exchange.collateralMint, delta, accept),
     );
+    // A full close also cancels its take-profit / stop-loss so they can't fire on a later position.
+    if (fraction === 1)
+      for (const o of [triggers?.tp, triggers?.sl])
+        if (o) tx.add(await ixCancelTrigger(chain.program, publicKey, o.address));
     await chain.send(tx, {
       pending: fraction === 1 ? `Closing ${view.symbol}` : `Reducing ${view.symbol} by half`,
       done: fraction === 1 ? `${view.symbol} position closed` : `${view.symbol} position halved`,
@@ -237,6 +243,7 @@ export function PositionCard({
       {!trading.open && (
         <p className="px-4 pb-3 hint">Closing and reducing resume with the next fresh oracle update.</p>
       )}
+      <TriggerOrders symbol={view.symbol} position={position} marketPda={marketPda} indexPrice={view.indexPrice} triggers={triggers} />
     </section>
   );
 }

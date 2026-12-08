@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useChain } from "@/components/chain-provider";
 import { CgAttribution } from "@/components/cg-attribution";
 import { DataModeNote } from "@/components/data-mode-note";
+import { StatsStrip } from "@/components/stats-strip";
 import { FundingCell, OiBars, RiskBadge, Sparkline, indexPrice } from "@/components/market-bits";
 import { effectiveMaxLeverage, marketView } from "@/lib/market-state";
 import { fmtPct, fmtPrice, fmtUsd } from "@/lib/format";
@@ -47,6 +48,7 @@ export default function MarketsPage() {
       </section>
 
       <div className="relative -mt-14">
+      <StatsStrip />
       <div className="panel overflow-hidden">
         <div className="panel-head">
           <h2 className="panel-title">Markets</h2>

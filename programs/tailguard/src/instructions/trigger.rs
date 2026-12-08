@@ -57,6 +57,7 @@ pub fn handle_place_trigger_order(
     o.position = p.key();
     o.bump = ctx.bumps.order;
     o.kind = kind;
+    o.position_seq = p.open_seq;
     o.side = if p.size > 0 { 1 } else { -1 };
     o.trigger_price = trigger_price;
     o.size = size;
@@ -107,9 +108,10 @@ pub fn handle_execute_trigger_order(ctx: Context<ExecuteTriggerOrder>) -> Result
     let o = ctx.accounts.order.as_ref().clone();
     let size_now = ctx.accounts.position.size;
 
-    // Position closed or flipped since the order was placed: the order is void.
+    // Position closed, flipped, or closed and reopened since the order was placed:
+    // the order belongs to a position that no longer exists and is void.
     let side_now: i8 = if size_now > 0 { 1 } else if size_now < 0 { -1 } else { 0 };
-    if side_now != o.side {
+    if side_now != o.side || ctx.accounts.position.open_seq != o.position_seq {
         emit!(TriggerClosed { market: o.market, owner: o.owner, kind: o.kind, reason: 1 });
         return Ok(());
     }
