@@ -256,10 +256,20 @@ function LpForm({ pool, lpBalance }: { pool: PoolView | null; lpBalance: bigint 
       formError = `Open interest needs the house liquidity to stay put. At most ${fmtUsd(units(maxOut))} can leave the pool right now.`;
   }
 
+  // The program prices LP tokens at index for every market with open interest and
+  // rejects a stale oracle, so refresh those prices right before asking the wallet.
+  async function refreshPrices() {
+    const live = [...chain.markets.values()].filter((m) => m.oiLong > 0n || m.oiShort > 0n);
+    await Promise.all(
+      live.map((m) => fetch(`/api/crank?symbol=${encodeURIComponent(m.symbol)}`, { method: "POST" }).catch(() => undefined)),
+    );
+  }
+
   async function submit() {
     if (!publicKey || !ex || blocker || formError) return;
     setBusy(true);
     try {
+      await refreshPrices();
       if (tab === "deposit") {
         const tx = new Transaction().add(...(await ixLpDeposit(chain.program, publicKey, ex.collateralMint, marketKeys, depositAmt)));
         const ok = await chain.send(tx, {
