@@ -92,6 +92,11 @@ other positions.
 | `withdraw_collateral(amount)` | owner | requires equity_after ≥ IM if size ≠ 0 |
 | `trade(size_delta i64, acceptable_price u64)` | owner | open, increase, reduce, flip |
 | `liquidate()` | anyone | when equity < MM; closes at index; fee to liquidator |
+| `init_lp_mint()` | admin | creates the LP token mint PDA `["lp_mint"]` (authority: exchange) |
+| `lp_deposit(amount)` / `lp_withdraw(shares)` | anyone | LP pool at NAV; every market passed as remaining accounts |
+| `place_trigger_order(kind, trigger_price, size, max_slippage_bps)` | owner | TP (0) / SL (1) in PDA `["trigger", position, kind]` |
+| `cancel_trigger_order()` | owner | closes the order, rent back |
+| `execute_trigger_order()` | anyone | when the index crosses the trigger; reduce-only through the trade path |
 
 ### push_oracle guards
 
@@ -139,9 +144,24 @@ settled into collateral on every touch.
 `min(max(equity, 0), notional * liq_fee_bps)` from the vault; the rest of the
 remaining equity goes to the house; negative equity is recorded as bad debt.
 
+### LP pool
+
+`NAV = vault − total_trader_collateral − Σ_markets traders_upnl`, where
+`traders_upnl = (oi_long·index − long_entry_sum) + (short_entry_sum − oi_short·index)` (ceil, 1e12),
+using per-market `long_entry_sum` / `short_entry_sum` = Σ |size|·entry maintained on every trade and
+liquidation. Unsettled funding is excluded (bounded by the funding cap; settles on the next touch).
+`shares = amount·(supply + 1e6)/(NAV + 1e6)` and `assets = shares·(NAV + 1e6)/(supply + 1e6)`, both floored.
+Withdrawals require `total_oi_notional ≤ (house − amount)·max_oi_to_vault_bps`.
+
+### Trigger orders
+
+Long TP fires at `index ≥ trigger`, long SL at `index ≤ trigger`, short TP at `index ≤ trigger`,
+short SL at `index ≥ trigger`. Execution closes `min(size or all, |position|)` with
+`acceptable = index·(1 ∓ max_slippage)`. If the position's side changed, the order is just closed.
+
 ## Events
 
-`OracleUpdated, TradeExecuted, Liquidated, FundingUpdated, CircuitBreakerTripped`.
+`OracleUpdated, TradeExecuted, Liquidated, CollateralChanged, LpDeposited, LpWithdrawn, TriggerPlaced, TriggerExecuted, TriggerClosed`.
 
 ## Risk engine (off-chain, `risk/`)
 

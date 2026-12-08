@@ -3,7 +3,7 @@
  *  1. test USDC mint whose mint authority is the program's faucet PDA
  *  2. exchange + vault
  *  3. one market per entry in config/markets.json (hard limits from the config)
- *  4. house liquidity in the vault
+ *  4. LP mint, and house liquidity deposited by the admin as the first LP
  *  5. keeper keypair funded with SOL for oracle pushes
  * Writes config/<cluster>.json for the app and keeper.
  */
@@ -75,11 +75,20 @@ async function main() {
     markets.push({ symbol: m.symbol, mint: m.mint, market: market.toBase58() });
   }
 
-  // 4. house liquidity: mint through the faucet (10k per call) and fund the vault
+  // 4. LP pool: the admin seeds house liquidity as the first LP (shares 1:1)
+  if (!(await conn.getAccountInfo(P.lpMint))) {
+    await prog.methods
+      .initLpMint()
+      .accountsPartial({ admin: admin.publicKey, exchange: P.exchange, lpMint: P.lpMint, tokenProgram: TOKEN_PROGRAM_ID })
+      .rpc();
+    log('LP mint', P.lpMint.toBase58());
+  }
   const vault = await getAccount(conn, P.vault);
-  const have = Number(vault.amount) / USDC;
+  const ex = await accounts(prog).exchange.fetch(P.exchange);
+  const have = (Number(vault.amount) - Number(ex.totalTraderCollateral.toString())) / USDC;
   if (have < HOUSE_LIQUIDITY_USDC) {
     const ata = await createAssociatedTokenAccountIdempotent(conn, admin, mint, admin.publicKey);
+    const lpAta = await createAssociatedTokenAccountIdempotent(conn, admin, P.lpMint, admin.publicKey);
     let need = Math.ceil(HOUSE_LIQUIDITY_USDC - have);
     while (need > 0) {
       const ixs = [];
@@ -97,10 +106,20 @@ async function main() {
     }
     const bal = await getAccount(conn, ata);
     await prog.methods
-      .fundVault(new BN(bal.amount.toString()))
-      .accountsPartial({ funder: admin.publicKey, exchange: P.exchange, collateralMint: mint, vault: P.vault, funderToken: ata })
+      .lpDeposit(new BN(bal.amount.toString()))
+      .accountsPartial({
+        owner: admin.publicKey,
+        exchange: P.exchange,
+        collateralMint: mint,
+        vault: P.vault,
+        lpMint: P.lpMint,
+        ownerToken: ata,
+        ownerLp: lpAta,
+        tokenProgram: TOKEN_PROGRAM_ID,
+      })
+      .remainingAccounts(markets.map((m) => ({ pubkey: new PublicKey(m.market), isSigner: false, isWritable: false })))
       .rpc();
-    log(`vault funded to ~${HOUSE_LIQUIDITY_USDC} USDC`);
+    log(`house liquidity ~${HOUSE_LIQUIDITY_USDC} USDC deposited by the admin as LP`);
   }
 
   // 5. keeper SOL for fees
@@ -121,6 +140,7 @@ async function main() {
     collateralMint: mint.toBase58(),
     exchange: P.exchange.toBase58(),
     vault: P.vault.toBase58(),
+    lpMint: P.lpMint.toBase58(),
     keeper: keeper.publicKey.toBase58(),
     markets,
   };

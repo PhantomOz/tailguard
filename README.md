@@ -2,7 +2,7 @@
 
 **Perpetual futures for long-tail Solana tokens, with limits set by what it costs to move their price.**
 
-Live app: `<LIVE_URL>` · Demo video (3 min): `<VIDEO_URL>` · Program (devnet): `GEAfyc15ubrgNdDvEs8NdE6zbKg41S58yk2LSJ2AUCMo`
+Live app: `<LIVE_URL>` · Demo video (3 min): `<VIDEO_URL>` · Program (devnet): `2Q7nm4YKuMp856QMy1KZAXi33Wbd6pgpBSEZss8562eP`
 
 ![Markets](docs/img/markets.png)
 
@@ -20,7 +20,10 @@ Tailguard reads every market's DEX pools from **CoinGecko onchain data** and rec
 
 1. **Markets** — BONK, WIF, POPCAT, MEW and FARTCOIN perps. Each row shows index price, 24h change, engine leverage vs the hard cap, open interest vs cap, funding, risk score and pool liquidity.
 2. **Trade** — get 1,000 test USDC from the faucet, pick long or short, collateral and leverage. The panel previews fill price (with skew premium), fee, initial margin, equity after and liquidation price using the same integer math as the program; the smoke test checks the preview against the chain to the last unit. Deposit and trade go in one transaction.
-3. **Read the risk card** — every limit with its formula, the live inputs substituted in, the on-chain value next to the engine's current value, and the hard-limit zone the program refuses.
+3. **Set take-profit and stop-loss** — orders live on-chain; the keeper (or anyone) executes them once the index crosses the trigger, through the same checks as a manual close.
+4. **Earn as the house** — deposit test USDC into the LP pool and receive LP tokens. LPs earn taker fees, trader losses and liquidation remainders, and pay trader profits.
+5. **Portfolio** — every position across markets, your LP stake, and an activity feed decoded from the program's events.
+6. **Read the risk card** — every limit with its formula, the live inputs substituted in, the on-chain value next to the engine's current value, and the hard-limit zone the program refuses.
 
 ![Market page](docs/img/market-bonk.png)
 
@@ -59,6 +62,9 @@ An Anchor program (`programs/tailguard`, Anchor 1.2) holds collateral and runs e
 - **Trade checks.** Fresh oracle, slippage bound, and for risk-increasing trades: confidence within limit, equity ≥ IM, per-side OI ≤ cap, and total OI ≤ a fraction of house liquidity. Reduce-only trades always go through.
 - **Pricing and funding.** Synthetix-v2-style skew premium on fills (you pay for skew you add, earn on skew you remove); funding accrues continuously from skew at 1e21 precision and settles into collateral on every touch. All rounding goes against the trader; tests check that a round trip never profits and that splitting an order never beats a single order.
 - **Permissionless liquidation** at index when equity < MM, with a fee to the liquidator and bad debt tracked explicitly.
+- **LP pool.** `lp_deposit` / `lp_withdraw` mint and burn LP tokens against the pool's NAV = vault − trader collateral − traders' unrealized PnL across **every** market (all markets must be passed, each once, so none can be hidden). Netting unrealized PnL stops a late LP from absorbing an earlier trader's win (a test shows that without it the late LP loses ~$2k on a $100k deposit). Virtual shares defeat the first-depositor inflation attack, markets with open interest need a fresh oracle, and withdrawals can't pull liquidity out from under open positions.
+- **Take-profit / stop-loss.** `place_trigger_order` stores the order in a PDA; `execute_trigger_order` is permissionless and runs the shared trade path reduce-only with a slippage bound. An order is void if its position closed or flipped side.
+- **Stats on-chain.** Each market tracks cumulative volume, fees and trade count.
 - **Devnet faucet.** Test USDC is minted by a faucet PDA (≤10k per call), so anyone can try it with a devnet wallet.
 - **Pull crank.** `app/api/crank` pushes a fresh oracle and runs liquidations whenever someone has a market page open, so the hosted app works without an always-on server. `keeper/` runs the same loop for every market.
 
@@ -72,9 +78,9 @@ CoinGecko onchain API ──► risk/ (engine, pure TS) ──► keeper/ or app
 
 | Dir | What | Tests |
 |---|---|---|
-| `programs/tailguard` | Anchor program: 12 instructions, fixed-point math, engine | 17 unit + 12 LiteSVM end-to-end |
+| `programs/tailguard` | Anchor program: 18 instructions (trading, LP pool, trigger orders), fixed-point math, engine | 20 unit + 19 LiteSVM end-to-end |
 | `risk/` | Risk engine + CoinGecko client + CLI | 67 vitest |
-| `keeper/` | Bootstrap (mint, exchange, markets, house liquidity) and keeper loop | typecheck |
+| `keeper/` | Bootstrap (mint, exchange, markets, LP mint, house liquidity as first LP) and keeper loop (oracles, liquidations, trigger orders) | typecheck |
 | `app/` | Next.js 16 UI, API routes, on-demand crank, smoke test | 23 vitest + on-chain smoke |
 | `docs/DESIGN.md` | Full design: units, accounts, guards, formulas | |
 
@@ -120,7 +126,7 @@ pnpm --dir risk risk DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263 BONK   # print
 
 ### Deploy to devnet
 
-Devnet only accepts SBPF v3 programs, which needs Agave CLI ≥ 4 (`agave-install init 4.4.2`):
+Devnet only accepts SBPF v3 programs, which needs Agave CLI ≥ 4 (`agave-install init 4.4.2`). Anchor resets the active release to the one it pins, so the Makefile calls the 4.4.2 binary directly:
 
 ```bash
 make deploy-devnet   # v3 build, deploy, bootstrap → config/devnet.json
@@ -131,7 +137,7 @@ make deploy-devnet   # v3 build, deploy, bootstrap → config/devnet.json
 - Trading is on devnet with valueless test USDC; prices and risk inputs are live mainnet data.
 - One keeper key; production would add a multi-publisher median and a timelock on hard-limit changes.
 - The depth model treats every pool as constant-product. For concentrated-liquidity pools that is conservative near the price, but it overstates depth when a pool's active range ends inside the margin distance; the 0.5× factor and the 24h-volume cap bound that error.
-- Next: LP vault shares for the house side, a cross-margin account, and auto-listing any token that passes the eligibility gate.
+- Next: a cross-margin account, limit orders to open positions, and auto-listing any token that passes the eligibility gate.
 
 ## Attribution
 

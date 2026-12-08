@@ -1,5 +1,7 @@
 # Command Line Tools toolchain avoids the Xcode license gate on macOS.
 export DEVELOPER_DIR ?= /Library/Developer/CommandLineTools
+# anchor resets the active Solana release to the one it pins; devnet deploys need >= 4.x
+SOLANA4 ?= $(HOME)/.local/share/solana/install/releases/4.4.2/solana-release/bin/solana
 
 # SBPF versions: LiteSVM and solana-test-validator 3.x load v0; devnet only accepts
 # v3 deploys (SIMD-0500), which needs Agave CLI >= 4.x (`agave-install init 4.4.2`).
@@ -29,5 +31,5 @@ localnet: build
 	solana-test-validator --reset --bpf-program GEAfyc15ubrgNdDvEs8NdE6zbKg41S58yk2LSJ2AUCMo target/deploy/tailguard-v0.so
 
 deploy-devnet: build-devnet
-	solana program deploy -u devnet target/deploy/tailguard-devnet.so --program-id target/deploy/tailguard-keypair.json
+	$(SOLANA4) program deploy -u devnet target/deploy/tailguard-devnet.so --program-id target/deploy/tailguard-keypair.json
 	cd keeper && RPC_URL=https://api.devnet.solana.com pnpm bootstrap

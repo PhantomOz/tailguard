@@ -37,6 +37,7 @@ export interface DeployConfig {
   collateralMint: string;
   exchange: string;
   vault: string;
+  lpMint?: string;
   keeper: string;
   markets: { symbol: string; mint: string; market: string }[];
 }
@@ -104,6 +105,8 @@ export const seeds = {
   faucet: Buffer.from('faucet'),
   market: Buffer.from('market'),
   position: Buffer.from('position'),
+  lpMint: Buffer.from('lp_mint'),
+  trigger: Buffer.from('trigger'),
 };
 
 export function pdas(programId: PublicKey) {
@@ -114,6 +117,8 @@ export function pdas(programId: PublicKey) {
     faucet: find([seeds.faucet]),
     market: (baseMint: PublicKey) => find([seeds.market, baseMint.toBuffer()]),
     position: (market: PublicKey, owner: PublicKey) => find([seeds.position, market.toBuffer(), owner.toBuffer()]),
+    lpMint: find([seeds.lpMint]),
+    trigger: (position: PublicKey, kind: number) => find([seeds.trigger, position.toBuffer(), Buffer.from([kind])]),
   };
 }
 
@@ -127,4 +132,4 @@ export const log = (...a: unknown[]) => console.log(new Date().toISOString().sli
 
 /** Untyped account namespace (the IDL is loaded at runtime, so names aren't known to tsc). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const accounts = (p: TailguardProgram): Record<'exchange' | 'market' | 'position', any> => p.account as any;
+export const accounts = (p: TailguardProgram): Record<'exchange' | 'market' | 'position' | 'triggerOrder', any> => p.account as any;

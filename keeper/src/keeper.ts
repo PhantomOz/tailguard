@@ -8,6 +8,9 @@
  *   pnpm keeper            # loop
  *   pnpm keeper --once     # single pass
  *   KEEPER_DATA=fixtures   # serve bundled fixtures instead of the live API (local testing)
+ *
+ * After liquidations it executes take-profit / stop-loss orders whose trigger the
+ * index has crossed, and closes orders voided by a closed or flipped position.
  */
 import BN from 'bn.js';
 import { createAssociatedTokenAccountIdempotent } from '@solana/spl-token';
@@ -105,6 +108,23 @@ interface MarketAcct {
   fundingRatePerDay: BN;
 }
 
+interface TriggerAcct {
+  owner: PublicKey;
+  market: PublicKey;
+  position: PublicKey;
+  kind: number;
+  side: number;
+  triggerPrice: BN;
+}
+
+/** Mirrors engine::trigger_fires. kind 0 = take profit, 1 = stop loss; side 1 long, -1 short. */
+export function triggerFires(kind: number, side: number, trigger: bigint, index: bigint): boolean {
+  const long = side > 0;
+  if ((kind === 0 && long) || (kind === 1 && !long)) return index >= trigger;
+  if ((kind === 0 && !long) || (kind === 1 && long)) return index <= trigger;
+  return false;
+}
+
 /** Same math as the program: equity = collateral - funding owed + PnL at index, vs MM. */
 export function isLiquidatable(p: PositionAcct, m: MarketAcct, now: number): boolean {
   const size = BigInt(p.size.toString());
@@ -193,6 +213,42 @@ async function main() {
       }
     } catch (e) {
       log(`liquidation scan failed: ${errMsg(e)}`);
+    }
+
+    try {
+      const markets = new Map<string, MarketAcct>();
+      for (const mk of await accounts(prog).market.all()) markets.set(mk.publicKey.toBase58(), mk.account as unknown as MarketAcct);
+      const positions = new Map<string, PositionAcct>();
+      for (const ps of await accounts(prog).position.all()) positions.set(ps.publicKey.toBase58(), ps.account as unknown as PositionAcct);
+      for (const { publicKey, account } of await accounts(prog).triggerOrder.all()) {
+        const o = account as unknown as TriggerAcct;
+        const mk = markets.get(o.market.toBase58());
+        const pos = positions.get(o.position.toBase58());
+        if (!mk || !pos) continue;
+        const size = BigInt(pos.size.toString());
+        const sideNow = size > 0n ? 1 : size < 0n ? -1 : 0;
+        const fires = triggerFires(o.kind, o.side, BigInt(o.triggerPrice.toString()), BigInt(mk.indexPrice.toString()));
+        if (sideNow === o.side && !fires) continue;
+        try {
+          const sig = await prog.methods
+            .executeTriggerOrder()
+            .accountsPartial({
+              executor: keeper.publicKey,
+              exchange: P.exchange,
+              market: o.market,
+              position: o.position,
+              order: publicKey,
+              owner: o.owner,
+              vault: P.vault,
+            })
+            .rpc();
+          log(`${sideNow === o.side ? 'EXECUTED' : 'closed void'} ${o.kind === 0 ? 'TP' : 'SL'} owner ${o.owner.toBase58().slice(0, 8)} ${sig.slice(0, 8)}`);
+        } catch (e) {
+          log(`trigger execution failed: ${errMsg(e)}`);
+        }
+      }
+    } catch (e) {
+      log(`trigger scan failed: ${errMsg(e)}`);
     }
 
     if (ONCE) break;
