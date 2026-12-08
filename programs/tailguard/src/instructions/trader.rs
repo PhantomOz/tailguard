@@ -149,13 +149,36 @@ pub fn handle_withdraw_collateral(ctx: Context<TraderAction>, amount: u64) -> Re
 /// Open, increase, reduce or flip a position against the house.
 /// `acceptable_price` bounds the fill: max price when buying, min when selling.
 pub fn handle_trade(ctx: Context<TraderAction>, size_delta: i64, acceptable_price: u64) -> Result<()> {
-    require!(size_delta != 0, TailguardError::ZeroAmount);
     let now = Clock::get()?.unix_timestamp;
     let vault_amount = ctx.accounts.vault.amount;
-    let ex = &mut ctx.accounts.exchange;
-    let m = &mut ctx.accounts.market;
-    let p = &mut ctx.accounts.position;
+    let market_key = ctx.accounts.market.key();
+    apply_trade(
+        &mut ctx.accounts.exchange,
+        &mut ctx.accounts.market,
+        market_key,
+        &mut ctx.accounts.position,
+        size_delta,
+        acceptable_price,
+        vault_amount,
+        now,
+    )?;
+    Ok(())
+}
 
+/// The full trade path: freshness, funding, fill, slippage, margin and exposure
+/// checks. Shared by `trade` and trigger-order execution so both enforce the same rules.
+#[allow(clippy::too_many_arguments)]
+pub fn apply_trade(
+    ex: &mut Exchange,
+    m: &mut Market,
+    market_key: Pubkey,
+    p: &mut Position,
+    size_delta: i64,
+    acceptable_price: u64,
+    vault_amount: u64,
+    now: i64,
+) -> Result<engine::TradeOutcome> {
+    require!(size_delta != 0, TailguardError::ZeroAmount);
     require_fresh(m, now, false)?;
     engine::accrue_funding(m, now)?;
 
@@ -206,7 +229,7 @@ pub fn handle_trade(ctx: Context<TraderAction>, size_delta: i64, acceptable_pric
     p.last_update_ts = now;
 
     emit!(TradeExecuted {
-        market: m.key(),
+        market: market_key,
         owner: p.owner,
         size_delta,
         new_size: p.size,
@@ -218,5 +241,5 @@ pub fn handle_trade(ctx: Context<TraderAction>, size_delta: i64, acceptable_pric
         collateral: p.collateral,
         bad_debt: bad,
     });
-    Ok(())
+    Ok(out)
 }

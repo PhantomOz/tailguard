@@ -76,6 +76,20 @@ pub struct Market {
     /// Current funding rate per day, RATE_SCALE. Positive = longs pay shorts.
     pub funding_rate_per_day: i64,
     pub circuit_breaker_hits: u32,
+
+    // ---- accounting for the LP pool ----
+    /// Σ |size| × entry_price over open longs (BASE_SCALE × PRICE_SCALE). With `oi_long`
+    /// this gives traders' unrealized PnL, which the LP share price must net out.
+    pub long_entry_sum: u128,
+    /// Σ |size| × entry_price over open shorts.
+    pub short_entry_sum: u128,
+
+    // ---- stats ----
+    /// Cumulative traded notional, USD (1e6), trades and liquidations.
+    pub cum_volume_usd: u64,
+    /// Cumulative taker fees, USD (1e6). Paid to the vault, i.e. to LPs.
+    pub cum_fees_usd: u64,
+    pub trade_count: u64,
 }
 
 impl Market {
@@ -102,3 +116,27 @@ pub struct Position {
     pub realized_pnl: i64,
     pub last_update_ts: i64,
 }
+
+/// Take-profit (kind 0) or stop-loss (kind 1) on a position. Anyone may execute
+/// it once the index crosses `trigger_price`; it closes `size` (0 = the whole
+/// position) reduce-only, within `max_slippage_bps` of the index.
+#[account]
+#[derive(InitSpace)]
+pub struct TriggerOrder {
+    pub owner: Pubkey,
+    pub market: Pubkey,
+    pub position: Pubkey,
+    pub bump: u8,
+    pub kind: u8,
+    /// Side of the position the order was placed on: 1 long, -1 short. If the
+    /// position has since flipped, the order is void and only gets closed.
+    pub side: i8,
+    pub trigger_price: u64,
+    /// Base units to close (BASE_SCALE); 0 = everything.
+    pub size: u64,
+    pub max_slippage_bps: u16,
+    pub created_ts: i64,
+}
+
+pub const TRIGGER_TAKE_PROFIT: u8 = 0;
+pub const TRIGGER_STOP_LOSS: u8 = 1;

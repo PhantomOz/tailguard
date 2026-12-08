@@ -10,6 +10,18 @@ pub const FAUCET_SEED: &[u8] = b"faucet";
 pub const MARKET_SEED: &[u8] = b"market";
 #[constant]
 pub const POSITION_SEED: &[u8] = b"position";
+#[constant]
+pub const LP_MINT_SEED: &[u8] = b"lp_mint";
+#[constant]
+pub const TRIGGER_SEED: &[u8] = b"trigger";
+
+/// Virtual shares/assets added to the LP pool so the first depositor can't
+/// inflate the share price and round later depositors down to zero.
+pub const LP_VIRTUAL: u128 = 1_000_000;
+/// LP token decimals (matches USDC).
+pub const LP_DECIMALS: u8 = 6;
+/// Max slippage a trigger order may allow (10%).
+pub const MAX_TRIGGER_SLIPPAGE_BPS: u16 = 1_000;
 
 /// Prices are USD per whole token, scaled by 1e12 so sub-cent memecoins keep precision.
 pub const PRICE_SCALE: u128 = 1_000_000_000_000;

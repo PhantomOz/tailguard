@@ -7,7 +7,7 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-tailguard = "GEAfyc15ubrgNdDvEs8NdE6zbKg41S58yk2LSJ2AUCMo"
+tailguard = "2Q7nm4YKuMp856QMy1KZAXi33Wbd6pgpBSEZss8562eP"
 
 [provider]
 cluster = "localnet"

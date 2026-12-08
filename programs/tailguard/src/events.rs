@@ -50,3 +50,52 @@ pub struct CollateralChanged {
     pub delta: i64,
     pub collateral: u64,
 }
+
+#[event]
+pub struct LpDeposited {
+    pub owner: Pubkey,
+    pub amount: u64,
+    pub shares: u64,
+    pub nav_before: u64,
+    pub supply_before: u64,
+}
+
+#[event]
+pub struct LpWithdrawn {
+    pub owner: Pubkey,
+    pub amount: u64,
+    pub shares: u64,
+    pub nav_before: u64,
+    pub supply_before: u64,
+}
+
+#[event]
+pub struct TriggerPlaced {
+    pub market: Pubkey,
+    pub owner: Pubkey,
+    pub kind: u8,
+    pub side: i8,
+    pub trigger_price: u64,
+    pub size: u64,
+}
+
+#[event]
+pub struct TriggerExecuted {
+    pub market: Pubkey,
+    pub owner: Pubkey,
+    pub executor: Pubkey,
+    pub kind: u8,
+    pub trigger_price: u64,
+    pub index_price: u64,
+    pub size_delta: i64,
+    pub fill_price: u64,
+}
+
+#[event]
+pub struct TriggerClosed {
+    pub market: Pubkey,
+    pub owner: Pubkey,
+    pub kind: u8,
+    /// 0 = cancelled by owner, 1 = void (position closed or flipped)
+    pub reason: u8,
+}

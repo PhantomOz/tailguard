@@ -85,6 +85,61 @@ fn add_to_oi(m: &mut Market, size: i64) -> MathResult<()> {
     Ok(())
 }
 
+fn entry_contribution(m: &mut Market, size: i64, entry: u64, add: bool) -> MathResult<()> {
+    if size == 0 {
+        return Ok(());
+    }
+    let c = (size.unsigned_abs() as u128)
+        .checked_mul(entry as u128)
+        .ok_or(TailguardError::MathOverflow)?;
+    let slot = if size > 0 { &mut m.long_entry_sum } else { &mut m.short_entry_sum };
+    *slot = if add { slot.checked_add(c) } else { slot.checked_sub(c) }.ok_or(TailguardError::MathOverflow)?;
+    Ok(())
+}
+
+/// Traders' aggregate unrealized PnL at the index, USDC (1e6), rounded up (against LPs).
+/// Positive means the house owes traders. Funding not yet settled is ignored: it is
+/// bounded by the funding cap and settles on the next touch of each position.
+pub fn traders_unrealized_pnl(m: &Market) -> MathResult<i128> {
+    let px = m.index_price as i128;
+    let long_value = (m.oi_long as i128).checked_mul(px).ok_or(TailguardError::MathOverflow)?;
+    let short_value = (m.oi_short as i128).checked_mul(px).ok_or(TailguardError::MathOverflow)?;
+    let long_entry = i128::try_from(m.long_entry_sum).map_err(|_| TailguardError::MathOverflow)?;
+    let short_entry = i128::try_from(m.short_entry_sum).map_err(|_| TailguardError::MathOverflow)?;
+    let raw = (long_value - long_entry)
+        .checked_add(short_entry - short_value)
+        .ok_or(TailguardError::MathOverflow)?;
+    div_ceil(raw, PRICE_SCALE as i128)
+}
+
+/// LP shares minted for `amount` when the pool is worth `nav` with `supply` shares outstanding.
+/// Virtual shares/assets make share-price inflation by a first depositor uneconomic. Rounds down.
+pub fn lp_shares_for_deposit(amount: u64, nav: u64, supply: u64) -> MathResult<u64> {
+    let s = (amount as u128)
+        .checked_mul(supply as u128 + LP_VIRTUAL)
+        .ok_or(TailguardError::MathOverflow)?
+        / (nav as u128 + LP_VIRTUAL);
+    u64::try_from(s).map_err(|_| TailguardError::MathOverflow)
+}
+
+/// USDC paid out for burning `shares`. Rounds down.
+pub fn lp_assets_for_shares(shares: u64, nav: u64, supply: u64) -> MathResult<u64> {
+    let a = (shares as u128)
+        .checked_mul(nav as u128 + LP_VIRTUAL)
+        .ok_or(TailguardError::MathOverflow)?
+        / (supply as u128 + LP_VIRTUAL);
+    u64::try_from(a).map_err(|_| TailguardError::MathOverflow)
+}
+
+/// Whether a trigger order fires at `index` for a position on `side` (1 long, -1 short).
+pub fn trigger_fires(kind: u8, side: i8, trigger_price: u64, index: u64) -> bool {
+    match (kind, side > 0) {
+        (TRIGGER_TAKE_PROFIT, true) | (TRIGGER_STOP_LOSS, false) => index >= trigger_price,
+        (TRIGGER_TAKE_PROFIT, false) | (TRIGGER_STOP_LOSS, true) => index <= trigger_price,
+        _ => false,
+    }
+}
+
 /// Execute a trade of `size_delta` against the house at the skew-adjusted fill price.
 /// Funding must already be accrued on the market and settled on the position.
 pub fn execute_trade(
@@ -97,6 +152,7 @@ pub fn execute_trade(
         return Err(TailguardError::ZeroAmount);
     }
     let old = p.size;
+    let old_entry = p.entry_price;
     let new = old.checked_add(size_delta).ok_or(TailguardError::MathOverflow)?;
 
     let skew_before = m.skew();
@@ -158,6 +214,12 @@ pub fn execute_trade(
     let (c, bad) = apply_to_collateral(p.collateral, realized - fee as i128)?;
     p.collateral = c;
     p.size = new;
+
+    entry_contribution(m, old, old_entry, false)?;
+    entry_contribution(m, new, p.entry_price, true)?;
+    m.cum_volume_usd = m.cum_volume_usd.saturating_add(u64::try_from(traded_notional).unwrap_or(u64::MAX));
+    m.cum_fees_usd = m.cum_fees_usd.saturating_add(fee);
+    m.trade_count = m.trade_count.saturating_add(1);
     p.realized_pnl = p
         .realized_pnl
         .checked_add(i64::try_from(realized).map_err(|_| TailguardError::MathOverflow)?)
@@ -194,6 +256,11 @@ pub fn liquidate(m: &mut Market, p: &mut Position, liq_fee_bps: u16) -> MathResu
     let bad = if eq < 0 { u64::try_from(-eq).map_err(|_| TailguardError::MathOverflow)? } else { 0 };
 
     remove_from_oi(m, size)?;
+    entry_contribution(m, size, p.entry_price, false)?;
+    m.cum_volume_usd = m
+        .cum_volume_usd
+        .saturating_add(u64::try_from(notional(size as i128, m.index_price)?).unwrap_or(u64::MAX));
+    m.trade_count = m.trade_count.saturating_add(1);
     let realized = eq - p.collateral as i128;
     p.realized_pnl = p
         .realized_pnl
@@ -252,6 +319,11 @@ mod tests {
             last_funding_ts: 0,
             funding_rate_per_day: 0,
             circuit_breaker_hits: 0,
+            long_entry_sum: 0,
+            short_entry_sum: 0,
+            cum_volume_usd: 0,
+            cum_fees_usd: 0,
+            trade_count: 0,
         }
     }
 
@@ -404,5 +476,78 @@ mod tests {
         assert!(!check_risk_params(&l, 300, 999)); // > 10x
         assert!(!check_risk_params(&l, 600, 500)); // IM < MM
         assert!(!check_risk_params(&l, 300, 10_001));
+    }
+
+    #[test]
+    fn market_unrealized_pnl_matches_sum_of_positions() {
+        let mut m = market();
+        let mut ps: Vec<Position> = (0..4).map(|_| position(10_000_000_000)).collect();
+        // open, increase, partial reduce, flip, close — across 4 traders
+        let script: [(usize, i64, u64); 9] = [
+            (0, 1_000 * T, P),
+            (1, -700 * T, P * 101 / 100),
+            (2, 333 * T, P * 99 / 100),
+            (0, 500 * T, P * 105 / 100),
+            (1, 200 * T, P * 97 / 100),
+            (3, -1_234 * T, P),
+            (2, -900 * T, P * 110 / 100), // flip
+            (0, -1_500 * T, P * 102 / 100), // close
+            (3, 34 * T, P * 95 / 100),
+        ];
+        for (i, d, px) in script {
+            m.index_price = px;
+            execute_trade(&mut m, &mut ps[i], d, 10).unwrap();
+        }
+        for px in [P / 2, P * 93 / 100, P, P * 131 / 100] {
+            m.index_price = px;
+            let sum: i128 = ps.iter().map(|p| pnl(p.size as i128, p.entry_price, px).unwrap()).sum();
+            let agg = traders_unrealized_pnl(&m).unwrap();
+            // per-position pnl floors; the aggregate rounds once (up): within one unit per position
+            assert!(agg >= sum && agg - sum <= ps.len() as i128, "agg {agg} sum {sum}");
+        }
+        // liquidation removes the position's contribution
+        let mut m2 = market();
+        let mut p = position(100_000_000);
+        execute_trade(&mut m2, &mut p, 1_000 * T, 0).unwrap();
+        m2.index_price = P * 80 / 100;
+        liquidate(&mut m2, &mut p, 50).unwrap();
+        assert_eq!((m2.long_entry_sum, m2.short_entry_sum), (0, 0));
+        assert_eq!(traders_unrealized_pnl(&m2).unwrap(), 0);
+        assert!(m.cum_volume_usd > 0 && m.cum_fees_usd > 0 && m.trade_count == 9);
+    }
+
+    #[test]
+    fn lp_share_math_round_trips_down_and_resists_inflation() {
+        // empty pool: 1:1
+        assert_eq!(lp_shares_for_deposit(1_000_000, 0, 0).unwrap(), 1_000_000);
+        // deposit then withdraw at the same NAV never returns more than was put in
+        for (nav, supply) in [(0u64, 0u64), (1_000_000_000, 900_000_000), (7, 3), (250_000_000_000, 250_000_000_000)] {
+            let a = 123_456_789u64;
+            let s = lp_shares_for_deposit(a, nav, supply).unwrap();
+            let back = lp_assets_for_shares(s, nav + a, supply + s).unwrap();
+            assert!(back <= a, "nav {nav} supply {supply}: got back {back} > {a}");
+        }
+        // inflation attack: attacker mints 1 share, donates $10k; victim deposits $1k
+        let attacker_shares = lp_shares_for_deposit(1, 0, 0).unwrap();
+        let nav = 1 + 10_000_000_000u64;
+        let victim = lp_shares_for_deposit(1_000_000_000, nav, attacker_shares).unwrap();
+        assert!(victim > 0, "victim must not round to zero");
+        let victim_value = lp_assets_for_shares(victim, nav + 1_000_000_000, attacker_shares + victim).unwrap();
+        assert!(victim_value >= 999_000_000, "victim loses < 0.1%: {victim_value}");
+    }
+
+    #[test]
+    fn trigger_conditions() {
+        // long: TP above, SL below
+        assert!(trigger_fires(TRIGGER_TAKE_PROFIT, 1, 110, 110));
+        assert!(!trigger_fires(TRIGGER_TAKE_PROFIT, 1, 110, 109));
+        assert!(trigger_fires(TRIGGER_STOP_LOSS, 1, 90, 90));
+        assert!(!trigger_fires(TRIGGER_STOP_LOSS, 1, 90, 91));
+        // short: TP below, SL above
+        assert!(trigger_fires(TRIGGER_TAKE_PROFIT, -1, 90, 89));
+        assert!(!trigger_fires(TRIGGER_TAKE_PROFIT, -1, 90, 91));
+        assert!(trigger_fires(TRIGGER_STOP_LOSS, -1, 110, 111));
+        assert!(!trigger_fires(TRIGGER_STOP_LOSS, -1, 110, 109));
+        assert!(!trigger_fires(7, 1, 1, 1));
     }
 }

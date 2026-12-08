@@ -44,4 +44,12 @@ pub enum TailguardError {
     ZeroAmount,
     #[msg("Vault does not hold enough tokens")]
     VaultInsufficient,
+    #[msg("Pass every market of the exchange exactly once")]
+    IncompleteMarketSet,
+    #[msg("LP pool value is not positive")]
+    LpNavNonPositive,
+    #[msg("Trigger price not reached")]
+    TriggerNotReached,
+    #[msg("Invalid trigger order")]
+    InvalidTriggerOrder,
 }

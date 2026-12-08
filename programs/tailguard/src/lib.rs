@@ -21,7 +21,7 @@ pub use constants::*;
 pub use instructions::*;
 pub use state::*;
 
-declare_id!("GEAfyc15ubrgNdDvEs8NdE6zbKg41S58yk2LSJ2AUCMo");
+declare_id!("2Q7nm4YKuMp856QMy1KZAXi33Wbd6pgpBSEZss8562eP");
 
 #[program]
 pub mod tailguard {
@@ -82,5 +82,37 @@ pub mod tailguard {
 
     pub fn liquidate(ctx: Context<Liquidate>) -> Result<()> {
         instructions::liquidate::handle_liquidate(ctx)
+    }
+
+    pub fn init_lp_mint(ctx: Context<InitLpMint>) -> Result<()> {
+        instructions::lp::handle_init_lp_mint(ctx)
+    }
+
+    /// Provide house liquidity. Pass every market as a remaining account.
+    pub fn lp_deposit<'info>(ctx: Context<'info, LpAction<'info>>, amount: u64) -> Result<()> {
+        instructions::lp::handle_lp_deposit(ctx, amount)
+    }
+
+    /// Redeem LP shares. Pass every market as a remaining account.
+    pub fn lp_withdraw<'info>(ctx: Context<'info, LpAction<'info>>, shares: u64) -> Result<()> {
+        instructions::lp::handle_lp_withdraw(ctx, shares)
+    }
+
+    pub fn place_trigger_order(
+        ctx: Context<PlaceTriggerOrder>,
+        kind: u8,
+        trigger_price: u64,
+        size: u64,
+        max_slippage_bps: u16,
+    ) -> Result<()> {
+        instructions::trigger::handle_place_trigger_order(ctx, kind, trigger_price, size, max_slippage_bps)
+    }
+
+    pub fn cancel_trigger_order(ctx: Context<CancelTriggerOrder>) -> Result<()> {
+        instructions::trigger::handle_cancel_trigger_order(ctx)
+    }
+
+    pub fn execute_trigger_order(ctx: Context<ExecuteTriggerOrder>) -> Result<()> {
+        instructions::trigger::handle_execute_trigger_order(ctx)
     }
 }

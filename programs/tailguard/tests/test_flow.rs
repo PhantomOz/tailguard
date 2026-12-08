@@ -14,7 +14,7 @@ use {
     solana_transaction::versioned::VersionedTransaction,
     tailguard::{
         constants::*,
-        state::{Exchange, Market, MarketLimits, Position},
+        state::{Exchange, Market, MarketLimits, Position, TriggerOrder, TRIGGER_STOP_LOSS, TRIGGER_TAKE_PROFIT},
         ExchangeParams, OracleUpdate,
     },
 };
@@ -530,4 +530,278 @@ fn funding_accrues_over_time() {
     let c1: Position = read(&env.svm, &long.position);
     assert!(c1.collateral + 1 < c0.collateral + 1, "longs paid funding");
     let _ = (&env.admin, env.base_mint);
+}
+
+// ---------------------------------------------------------------- LP pool
+
+struct Lp {
+    kp: Keypair,
+    token: Pubkey,
+    lp_token: Pubkey,
+}
+
+fn lp_mint() -> Pubkey {
+    pda(&[LP_MINT_SEED])
+}
+
+fn init_lp(env: &mut Env) {
+    let ix = Instruction::new_with_bytes(
+        pid(),
+        &tailguard::instruction::InitLpMint {}.data(),
+        tailguard::accounts::InitLpMint {
+            admin: env.admin.pubkey(),
+            exchange: env.exchange,
+            lp_mint: lp_mint(),
+            token_program: spl_token::ID,
+            system_program: system_program::ID,
+        }
+        .to_account_metas(None),
+    );
+    let admin = env.admin.insecure_clone();
+    send(&mut env.svm, &[ix], &admin, &[]).unwrap();
+}
+
+fn new_lp(env: &mut Env, usdc: u64) -> Lp {
+    let t = new_trader(env, usdc);
+    let lp_token = create_token_account(&mut env.svm, &t.kp, &lp_mint(), &t.kp.pubkey());
+    Lp { kp: t.kp, token: t.token, lp_token }
+}
+
+fn lp_ix(env: &Env, lp: &Lp, data: Vec<u8>, markets: &[Pubkey]) -> Instruction {
+    let mut metas = tailguard::accounts::LpAction {
+        owner: lp.kp.pubkey(),
+        exchange: env.exchange,
+        collateral_mint: env.mint,
+        vault: env.vault,
+        lp_mint: lp_mint(),
+        owner_token: lp.token,
+        owner_lp: lp.lp_token,
+        token_program: spl_token::ID,
+    }
+    .to_account_metas(None);
+    for m in markets {
+        metas.push(anchor_lang::solana_program::instruction::AccountMeta::new_readonly(*m, false));
+    }
+    Instruction::new_with_bytes(pid(), &data, metas)
+}
+
+fn lp_deposit(env: &mut Env, lp: &Lp, amount: u64) -> Result<(), String> {
+    let ix = lp_ix(env, lp, tailguard::instruction::LpDeposit { amount }.data(), &[env.market]);
+    send(&mut env.svm, &[ix], &lp.kp, &[])
+}
+
+fn lp_withdraw(env: &mut Env, lp: &Lp, shares: u64) -> Result<(), String> {
+    let ix = lp_ix(env, lp, tailguard::instruction::LpWithdraw { shares }.data(), &[env.market]);
+    send(&mut env.svm, &[ix], &lp.kp, &[])
+}
+
+/// LP-funded env: 100k from one LP, oracle live.
+fn lp_env() -> (Env, Lp) {
+    let mut env = setup();
+    init_lp(&mut env);
+    let lp = new_lp(&mut env, 100_000 * USDC);
+    lp_deposit(&mut env, &lp, 100_000 * USDC).unwrap();
+    push(&mut env, oracle(P, T0)).unwrap();
+    (env, lp)
+}
+
+#[test]
+fn lp_earns_trading_fees() {
+    let (mut env, lp) = lp_env();
+    let shares = token_balance(&env.svm, &lp.lp_token);
+    assert_eq!(shares, 100_000 * USDC, "first deposit is 1:1");
+
+    let t = new_trader(&mut env, 10_000 * USDC);
+    deposit(&mut env, &t, 5_000 * USDC).unwrap();
+    for _ in 0..5 {
+        trade(&mut env, &t, 20_000 * T).unwrap();
+        trade(&mut env, &t, -20_000 * T).unwrap();
+    }
+    let m: Market = read(&env.svm, &env.market);
+    assert!(m.cum_fees_usd > 0 && m.cum_volume_usd >= 200_000 * USDC && m.trade_count == 10);
+
+    lp_withdraw(&mut env, &lp, shares).unwrap();
+    let back = token_balance(&env.svm, &lp.token);
+    assert!(back > 100_000 * USDC, "LP got fees and premium: {back}");
+    assert_solvent(&env);
+}
+
+#[test]
+fn lp_share_price_nets_traders_unrealized_pnl() {
+    let (mut env, _lp) = lp_env();
+    let t = new_trader(&mut env, 10_000 * USDC);
+    deposit(&mut env, &t, 5_000 * USDC).unwrap();
+    trade(&mut env, &t, 40_000 * T).unwrap(); // $40k long against a $100k pool
+    // +10%: trader is up ~$4k, the pool is down the same
+    push(&mut env, oracle(P * 110 / 100, T0 + 10)).unwrap();
+
+    // a new LP joining now must not absorb the winner's payout
+    let late = new_lp(&mut env, 100_000 * USDC);
+    lp_deposit(&mut env, &late, 100_000 * USDC).unwrap();
+    trade(&mut env, &t, -40_000 * T).unwrap(); // winner closes and is paid by the pool
+    let shares = token_balance(&env.svm, &late.lp_token);
+    lp_withdraw(&mut env, &late, shares).unwrap();
+    let back = token_balance(&env.svm, &late.token);
+    assert!(back >= 99_900 * USDC, "late LP lost {} to an earlier trader win", 100_000 * USDC - back);
+    assert_solvent(&env);
+}
+
+#[test]
+fn lp_must_pass_every_market_once() {
+    let (mut env, lp) = lp_env();
+    let ix = lp_ix(&env, &lp, tailguard::instruction::LpWithdraw { shares: 1_000 }.data(), &[]);
+    let err = send(&mut env.svm, &[ix], &lp.kp, &[]).unwrap_err();
+    assert!(err.contains("IncompleteMarketSet"), "{err}");
+    let ix = lp_ix(&env, &lp, tailguard::instruction::LpWithdraw { shares: 1_000 }.data(), &[env.market, env.market]);
+    let err = send(&mut env.svm, &[ix], &lp.kp, &[]).unwrap_err();
+    assert!(err.contains("IncompleteMarketSet"), "{err}");
+    // a non-market account is rejected
+    let ix = lp_ix(&env, &lp, tailguard::instruction::LpWithdraw { shares: 1_000 }.data(), &[env.exchange]);
+    assert!(send(&mut env.svm, &[ix], &lp.kp, &[]).is_err());
+}
+
+#[test]
+fn lp_cannot_withdraw_from_under_open_interest() {
+    let (mut env, lp) = lp_env();
+    let t = new_trader(&mut env, 10_000 * USDC);
+    deposit(&mut env, &t, 9_000 * USDC).unwrap();
+    trade(&mut env, &t, 45_000 * T).unwrap(); // 45% of the pool, cap is 50%
+    let shares = token_balance(&env.svm, &lp.lp_token);
+    let err = lp_withdraw(&mut env, &lp, shares).unwrap_err();
+    assert!(err.contains("VaultExposureExceeded"), "{err}");
+    // a small withdrawal that keeps OI under the cap is fine
+    lp_withdraw(&mut env, &lp, 5_000 * USDC).unwrap();
+}
+
+#[test]
+fn lp_needs_fresh_oracle_when_market_has_open_interest() {
+    let (mut env, lp) = lp_env();
+    let t = new_trader(&mut env, 10_000 * USDC);
+    deposit(&mut env, &t, 5_000 * USDC).unwrap();
+    trade(&mut env, &t, 10_000 * T).unwrap();
+    set_time(&mut env.svm, T0 + 500);
+    let err = lp_deposit(&mut env, &lp, 0).unwrap_err();
+    assert!(err.contains("ZeroAmount"), "{err}");
+    let late = new_lp(&mut env, 1_000 * USDC);
+    let err = lp_deposit(&mut env, &late, 1_000 * USDC).unwrap_err();
+    assert!(err.contains("StaleOracle"), "{err}");
+}
+
+// ---------------------------------------------------------------- trigger orders
+
+fn order_pda(position: &Pubkey, kind: u8) -> Pubkey {
+    pda(&[TRIGGER_SEED, position.as_ref(), &[kind]])
+}
+
+fn place(env: &mut Env, t: &Trader, kind: u8, trigger_price: u64, size: u64) -> Result<(), String> {
+    let ix = Instruction::new_with_bytes(
+        pid(),
+        &tailguard::instruction::PlaceTriggerOrder { kind, trigger_price, size, max_slippage_bps: 100 }.data(),
+        tailguard::accounts::PlaceTriggerOrder {
+            owner: t.kp.pubkey(),
+            exchange: env.exchange,
+            market: env.market,
+            position: t.position,
+            order: order_pda(&t.position, kind),
+            system_program: system_program::ID,
+        }
+        .to_account_metas(None),
+    );
+    send(&mut env.svm, &[ix], &t.kp, &[])
+}
+
+fn execute(env: &mut Env, executor: &Keypair, t: &Trader, kind: u8) -> Result<(), String> {
+    let ix = Instruction::new_with_bytes(
+        pid(),
+        &tailguard::instruction::ExecuteTriggerOrder {}.data(),
+        tailguard::accounts::ExecuteTriggerOrder {
+            executor: executor.pubkey(),
+            exchange: env.exchange,
+            market: env.market,
+            position: t.position,
+            order: order_pda(&t.position, kind),
+            owner: t.kp.pubkey(),
+            vault: env.vault,
+        }
+        .to_account_metas(None),
+    );
+    send(&mut env.svm, &[ix], executor, &[])
+}
+
+#[test]
+fn take_profit_closes_and_voids_the_stop_loss() {
+    let mut env = ready_env();
+    let t = new_trader(&mut env, 10_000 * USDC);
+    deposit(&mut env, &t, 2_000 * USDC).unwrap();
+    assert!(place(&mut env, &t, TRIGGER_TAKE_PROFIT, P * 110 / 100, 0).is_err(), "no position yet");
+    trade(&mut env, &t, 10_000 * T).unwrap();
+    place(&mut env, &t, TRIGGER_TAKE_PROFIT, P * 108 / 100, 0).unwrap();
+    place(&mut env, &t, TRIGGER_STOP_LOSS, P * 95 / 100, 0).unwrap();
+    let o: TriggerOrder = read(&env.svm, &order_pda(&t.position, TRIGGER_TAKE_PROFIT));
+    assert_eq!((o.side, o.size), (1, 0));
+
+    let bot = Keypair::new();
+    env.svm.airdrop(&bot.pubkey(), 1_000_000_000).unwrap();
+    let err = execute(&mut env, &bot, &t, TRIGGER_TAKE_PROFIT).unwrap_err();
+    assert!(err.contains("TriggerNotReached"), "{err}");
+
+    push(&mut env, oracle(P * 109 / 100, T0 + 10)).unwrap();
+    let lamports_before = env.svm.get_account(&t.kp.pubkey()).unwrap().lamports;
+    execute(&mut env, &bot, &t, TRIGGER_TAKE_PROFIT).unwrap();
+    let p: Position = read(&env.svm, &t.position);
+    assert_eq!(p.size, 0);
+    assert!(p.realized_pnl > 0);
+    assert!(env.svm.get_account(&order_pda(&t.position, TRIGGER_TAKE_PROFIT)).map_or(true, |a| a.lamports == 0));
+    assert!(env.svm.get_account(&t.kp.pubkey()).unwrap().lamports > lamports_before, "rent refunded to owner");
+
+    // the stop-loss is now void: executing only closes it, no trade
+    let m_before: Market = read(&env.svm, &env.market);
+    execute(&mut env, &bot, &t, TRIGGER_STOP_LOSS).unwrap();
+    let m_after: Market = read(&env.svm, &env.market);
+    assert_eq!(m_before.trade_count, m_after.trade_count);
+    assert!(env.svm.get_account(&order_pda(&t.position, TRIGGER_STOP_LOSS)).map_or(true, |a| a.lamports == 0));
+    assert_solvent(&env);
+}
+
+#[test]
+fn stop_loss_on_short_with_partial_size_and_owner_only_cancel() {
+    let mut env = ready_env();
+    let t = new_trader(&mut env, 10_000 * USDC);
+    deposit(&mut env, &t, 2_000 * USDC).unwrap();
+    trade(&mut env, &t, -10_000 * T).unwrap();
+    assert!(place(&mut env, &t, TRIGGER_STOP_LOSS, P * 105 / 100, 20_000 * T as u64).is_err(), "size above position");
+    place(&mut env, &t, TRIGGER_STOP_LOSS, P * 105 / 100, 4_000 * T as u64).unwrap();
+    place(&mut env, &t, TRIGGER_TAKE_PROFIT, P * 80 / 100, 0).unwrap();
+
+    // someone else can't cancel it
+    let other = Keypair::new();
+    env.svm.airdrop(&other.pubkey(), 1_000_000_000).unwrap();
+    let ix = Instruction::new_with_bytes(
+        pid(),
+        &tailguard::instruction::CancelTriggerOrder {}.data(),
+        tailguard::accounts::CancelTriggerOrder { owner: other.pubkey(), order: order_pda(&t.position, TRIGGER_TAKE_PROFIT) }
+            .to_account_metas(None),
+    );
+    assert!(send(&mut env.svm, &[ix], &other, &[]).is_err());
+    // the owner can
+    let ix = Instruction::new_with_bytes(
+        pid(),
+        &tailguard::instruction::CancelTriggerOrder {}.data(),
+        tailguard::accounts::CancelTriggerOrder { owner: t.kp.pubkey(), order: order_pda(&t.position, TRIGGER_TAKE_PROFIT) }
+            .to_account_metas(None),
+    );
+    send(&mut env.svm, &[ix], &t.kp, &[]).unwrap();
+
+    // price rises through the stop: 4,000 of 10,000 short is bought back
+    push(&mut env, oracle(P * 106 / 100, T0 + 10)).unwrap();
+    let keeper = env.keeper.insecure_clone();
+    execute(&mut env, &keeper, &t, TRIGGER_STOP_LOSS).unwrap();
+    let p: Position = read(&env.svm, &t.position);
+    assert_eq!(p.size, -6_000 * T);
+
+    // stale oracle blocks execution like any trade
+    place(&mut env, &t, TRIGGER_STOP_LOSS, P * 105 / 100, 0).unwrap();
+    set_time(&mut env.svm, T0 + 500);
+    let err = execute(&mut env, &keeper, &t, TRIGGER_STOP_LOSS).unwrap_err();
+    assert!(err.contains("StaleOracle"), "{err}");
 }

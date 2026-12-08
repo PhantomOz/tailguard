@@ -1,14 +1,18 @@
 pub mod admin;
 pub mod faucet;
 pub mod liquidate;
+pub mod lp;
 pub mod oracle;
 pub mod trader;
+pub mod trigger;
 
 pub use admin::*;
 pub use faucet::*;
 pub use liquidate::*;
+pub use lp::*;
 pub use oracle::*;
 pub use trader::*;
+pub use trigger::*;
 
 use crate::{error::TailguardError, state::Market};
 use anchor_lang::prelude::*;
