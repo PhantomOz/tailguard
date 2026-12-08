@@ -19,6 +19,7 @@ import {
   MIN_FUNDING_PER_DAY,
   MIN_HOURLY_CANDLES,
   MIN_POOL_LIQ_USD,
+  MIN_POOL_VOLUME_24H_USD,
   MIN_TOTAL_LIQ_USD,
   OI_DEPTH_FRACTION,
   OI_VOLUME_FRACTION,
@@ -39,9 +40,14 @@ import {
 import { riskScore } from './score.js';
 import type { ExplanationRow, PoolSnapshot, RiskInputs, RiskReport } from './types.js';
 
-/** A pool is usable for the index if it is deep enough and reports a sane price. */
+/** A pool is usable for the index if it is deep enough, actually trades, and reports a sane price. */
 export function isEligiblePool(p: PoolSnapshot): boolean {
-  return p.reserveUsd >= MIN_POOL_LIQ_USD && Number.isFinite(p.priceUsd) && p.priceUsd > 0;
+  return (
+    p.reserveUsd >= MIN_POOL_LIQ_USD &&
+    p.volume24hUsd >= MIN_POOL_VOLUME_24H_USD &&
+    Number.isFinite(p.priceUsd) &&
+    p.priceUsd > 0
+  );
 }
 
 /**
@@ -100,7 +106,7 @@ export function computeRisk(inputs: RiskInputs, nowSec: number): RiskReport {
   // 24h volume over the pools that make up the index (ignores dust pools whose volume may be wash).
   const volume24hUsd = eligiblePools.reduce((s, p) => s + Math.max(0, p.volume24hUsd), 0);
 
-  if (eligiblePools.length === 0) reasons.push(`no pool with liquidity >= ${usd(MIN_POOL_LIQ_USD)}`);
+  if (eligiblePools.length === 0) reasons.push(`no pool with liquidity >= ${usd(MIN_POOL_LIQ_USD)} that traded >= ${usd(MIN_POOL_VOLUME_24H_USD)} in 24h`);
   if (totalLiquidityUsd < MIN_TOTAL_LIQ_USD)
     reasons.push(`eligible liquidity ${usd(totalLiquidityUsd)} < listing minimum ${usd(MIN_TOTAL_LIQ_USD)}`);
   if (inputs.hourly.length < MIN_HOURLY_CANDLES)
@@ -167,7 +173,7 @@ export function computeRisk(inputs: RiskInputs, nowSec: number): RiskReport {
     {
       key: 'liquidity',
       label: 'Eligible liquidity',
-      formula: `Σ reserve of pools with reserve >= ${usd(MIN_POOL_LIQ_USD)}`,
+      formula: `Σ reserve of pools with reserve >= ${usd(MIN_POOL_LIQ_USD)} and 24h volume >= ${usd(MIN_POOL_VOLUME_24H_USD)}`,
       value: `${eligiblePools.length}/${inputs.pools.length} pools, ${usd(totalLiquidityUsd)}`,
     },
     {

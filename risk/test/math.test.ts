@@ -36,10 +36,10 @@ describe('weightedMedian', () => {
   it('a pool with < 50% of weight cannot move it outside the honest range', () => {
     fc.assert(
       fc.property(
-        fc.double({ min: 0.5, max: 2, noNaN: true }),
+        fc.double({ min: 0.501, max: 2, noNaN: true }),
         fc.double({ min: 1e-6, max: 1e9, noNaN: true }),
         (honestW, attackPrice) => {
-          // two honest pools at 1.0 with total weight > attacker's 1.0
+          // two honest pools at 1.0 holding a real majority (> 50.05%) against the attacker's 1.0; exactly 50% is a tie the lower median may give to either side
           const m = weightedMedian([1, 1, attackPrice], [honestW, honestW, 1]);
           expect(m).toBe(1);
         },

@@ -45,6 +45,7 @@ From those inputs (all in `risk/src/engine.ts`, 67 unit tests):
 - **Max open interest** = min(0.5 · Depth(MM), 10% of 24h volume), per side.
 - **Skew scale** = 2 · maxOI / MM, so a one-sided book at the cap pays half the maintenance margin as premium.
 - **Max funding/day** = clamp(0.5 · σ1h · √24, 0.1%, 5%).
+- **Pool filter**: a pool counts only with ≥ $25k reserves **and** ≥ $1k of 24h volume. CoinGecko keeps reporting abandoned pools' last reserves and price; on MEW, $7M of zero-volume pools quoted 10–28× the real price. Without the volume floor they would have set spot and inflated depth.
 - **Eligibility**: under $50k liquidity or under 6 hourly candles → pushed with max OI 0 (reduce-only).
 
 Caching keeps a 5-market keeper inside rate limits: token info 1h, hourly OHLCV 10 min, 5m OHLCV 60 s, pools 25 s. The app's API routes cache for 30 s (Pro) or 60 s (Demo). Every view that shows CoinGecko data says "Data provided by CoinGecko" with a link.

@@ -4,8 +4,10 @@
  * faucet → open+deposit+trade in one tx → verify the preview matched the chain → close → withdraw.
  *
  *   RPC_URL=http://127.0.0.1:8899 pnpm smoke
+ *   RPC_URL=https://api.devnet.solana.com FUNDER=~/.config/solana/id.json pnpm smoke   # devnet: fund from a keypair, not the faucet airdrop
  */
-import { Connection, Keypair, LAMPORTS_PER_SOL, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
+import { Connection, Keypair, LAMPORTS_PER_SOL, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
+import { readFileSync } from "node:fs";
 import type { Wallet } from "@anchor-lang/core";
 import {
   buildOrderTx, fetchExchange, fetchMarkets, fetchPosition, getProgram, ixFaucet, ixTrade, ixWithdraw,
@@ -22,8 +24,13 @@ function assert(cond: unknown, msg: string): asserts cond {
 async function main() {
   const conn = new Connection(RPC, "confirmed");
   const user = Keypair.generate();
-  const sig = await conn.requestAirdrop(user.publicKey, 2 * LAMPORTS_PER_SOL);
-  await conn.confirmTransaction(sig, "confirmed");
+  if (process.env.FUNDER) {
+    const funder = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(process.env.FUNDER.replace(/^~/, process.env.HOME ?? ""), "utf8"))));
+    await sendAndConfirmTransaction(conn, new Transaction().add(SystemProgram.transfer({ fromPubkey: funder.publicKey, toPubkey: user.publicKey, lamports: 0.05 * LAMPORTS_PER_SOL })), [funder]);
+  } else {
+    const sig = await conn.requestAirdrop(user.publicKey, 2 * LAMPORTS_PER_SOL);
+    await conn.confirmTransaction(sig, "confirmed");
+  }
   const wallet = {
     publicKey: user.publicKey,
     signTransaction: async (tx: Transaction) => (tx.partialSign(user), tx),
@@ -41,10 +48,10 @@ async function main() {
 
   await send(new Transaction().add(...(await ixFaucet(program, user.publicKey, ex.collateralMint, 1_000n * USDC))));
 
-  // 4x long: $400 collateral, $1,600 notional
-  const size = sizeForNotional(1_600n * USDC, m.indexPrice);
+  // 4x long: $200 collateral, $800 notional (under the live BONK OI cap)
+  const size = sizeForNotional(800n * USDC, m.indexPrice);
   const preview = simulateTrade({
-    position: { size: 0n, entryPrice: 0n, collateral: 400n * USDC },
+    position: { size: 0n, entryPrice: 0n, collateral: 200n * USDC },
     sizeDelta: size,
     index: m.indexPrice,
     oiLong: m.oiLong,
@@ -60,7 +67,7 @@ async function main() {
     market: m.address,
     collateralMint: ex.collateralMint,
     hasPositionAccount: false,
-    depositAmount: 400n * USDC,
+    depositAmount: 200n * USDC,
     sizeDelta: size,
     acceptablePrice: (preview.fill * 1_005n) / 1_000n,
   });
@@ -78,7 +85,7 @@ async function main() {
   await send(new Transaction().add(...(await ixWithdraw(program, user.publicKey, m.address, ex.collateralMint, closed.collateral))));
   const after = await fetchPosition(program, m.address, user.publicKey);
   assert(after && after.collateral === 0n, "withdrawn");
-  console.log(`closed and withdrew ${closed.collateral} (round trip cost ${400n * USDC - closed.collateral} = fees + premium)`);
+  console.log(`closed and withdrew ${closed.collateral} (round trip cost ${200n * USDC - closed.collateral} = fees + premium)`);
   console.log("SMOKE OK");
 }
 

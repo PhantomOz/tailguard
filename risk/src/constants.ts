@@ -2,6 +2,13 @@
 
 /** A pool counts towards the index only if its TVL is at least this (USD). */
 export const MIN_POOL_LIQ_USD = 25_000;
+/**
+ * ...and only if it traded at least this much in 24h (USD). GeckoTerminal keeps
+ * reporting the last reserves and price of abandoned pools; with no trades those
+ * prices go stale (live MEW pools with $7M TVL and zero volume quoted 10-28x the
+ * real price). A pool nobody trades in is neither a price source nor depth.
+ */
+export const MIN_POOL_VOLUME_24H_USD = 1_000;
 /** Listing gate: total eligible liquidity below this keeps the market paused (USD). */
 export const MIN_TOTAL_LIQ_USD = 50_000;
 /** Minimum number of hourly candles needed for a volatility estimate. */

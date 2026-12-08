@@ -154,7 +154,7 @@ Inputs per token (CoinGecko, network `solana`):
 
 Outputs (`RiskReport`) with every intermediate value kept for display:
 
-- **Eligible pools:** `reserve_in_usd >= MIN_POOL_LIQ ($25k)`, token is the pool's base or quote.
+- **Eligible pools:** `reserve_in_usd >= MIN_POOL_LIQ ($25k)`, `volume_usd.h24 >= $1k`, token is the pool's base or quote. The volume floor drops abandoned pools whose reported price is stale (live MEW data had $7M of zero-volume pools quoting 10–28× the real price).
 - **Spot:** liquidity-weighted median of pool prices.
 - **Confidence (bps):** liquidity-weighted mean absolute deviation from spot.
 - **TWAP:** volume-weighted mean of 5m closes over 60 min on the deepest pool.

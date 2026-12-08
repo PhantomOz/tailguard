@@ -224,3 +224,22 @@ describe('fixtures end to end', () => {
     expect(r.maxOiUsd).toBe(0);
   });
 });
+
+describe('dead pools', () => {
+  // Live MEW data (2026-12): $7M of pools with zero 24h trades still reported 10-28x stale prices.
+  it('a pool with no 24h volume is excluded from spot, confidence and depth', () => {
+    const live = pool(5_000_000, 1, 130_000, 0);
+    const dead = [pool(3_900_000, 28, 0, 1), pool(1_500_000, 12, 0, 2), pool(600_000, 14, 0, 3)];
+    const withDead = computeRisk(synthetic({ pools: [live, ...dead] }), NOW);
+    const clean = computeRisk(synthetic({ pools: [live] }), NOW);
+    expect(withDead.spot).toBeCloseTo(1);
+    expect(withDead.confBps).toBe(clean.confBps);
+    expect(withDead.depthAtMmUsd).toBeCloseTo(clean.depthAtMmUsd);
+    expect(withDead.pools.filter((p) => p.eligible).map((p) => p.address)).toEqual(['P0']);
+  });
+  it('a market whose only deep pools are dead is not listed', () => {
+    const r = computeRisk(synthetic({ pools: [pool(3_000_000, 1, 0, 0), pool(30_000, 1, 50_000, 1)] }), NOW);
+    expect(r.eligible).toBe(false);
+    expect(r.maxOiUsd).toBe(0);
+  });
+});
