@@ -75,7 +75,7 @@ export function describeTxError(err: unknown): string {
 export function ChainProvider({ children }: { children: ReactNode }) {
   const { connection } = useConnection();
   const anchorWallet = useAnchorWallet();
-  const { publicKey, sendTransaction } = useWallet();
+  const { publicKey, sendTransaction, signTransaction } = useWallet();
   const toast = useToast();
 
   const program = useMemo(
@@ -139,7 +139,12 @@ export function ChainProvider({ children }: { children: ReactNode }) {
         const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed");
         tx.feePayer = publicKey;
         tx.recentBlockhash = blockhash;
-        const sig = await sendTransaction(tx, connection);
+        // Sign in the wallet, submit through the app's RPC: the wallet's own devnet
+        // endpoint is often rate-limited, and the program error surfaces here instead
+        // of a wallet-side "Unexpected error".
+        const sig = signTransaction
+          ? await connection.sendRawTransaction((await signTransaction(tx)).serialize(), { preflightCommitment: "confirmed" })
+          : await sendTransaction(tx, connection);
         toast.update(id, { detail: "Confirming on devnet", href: explorerTx(sig) });
         const res = await connection.confirmTransaction({ signature: sig, blockhash, lastValidBlockHeight }, "confirmed");
         if (res.value.err) {
@@ -154,7 +159,7 @@ export function ChainProvider({ children }: { children: ReactNode }) {
         return null;
       }
     },
-    [connection, publicKey, sendTransaction, toast, refresh],
+    [connection, publicKey, sendTransaction, signTransaction, toast, refresh],
   );
 
   const value: ChainCtx = {
