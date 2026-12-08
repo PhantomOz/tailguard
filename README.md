@@ -27,6 +27,8 @@ Tailguard reads every market's DEX pools from **CoinGecko onchain data** and rec
 
 ![Market page](docs/img/market-bonk.png)
 
+![Earn: the LP pool](docs/img/earn.png)
+
 ## How CoinGecko API is used
 
 CoinGecko onchain (GeckoTerminal) data is the whole input to the risk engine; no market parameter is hand-set.
