@@ -1,0 +1,41 @@
+{
+  "data": [
+    {
+      "id": "solana_TinyPumpSwap1111111111111111111111111111111",
+      "type": "pool",
+      "attributes": {
+        "address": "TinyPumpSwap1111111111111111111111111111111",
+        "name": "TINY / SOL",
+        "base_token_price_usd": "0.0000071",
+        "quote_token_price_usd": "142.31",
+        "reserve_in_usd": "31400",
+        "volume_usd": {
+          "m5": "0",
+          "h1": "0",
+          "h6": "0",
+          "h24": "52000"
+        }
+      },
+      "relationships": {
+        "base_token": {
+          "data": {
+            "id": "solana_Tiny111111111111111111111111111111111111pump",
+            "type": "token"
+          }
+        },
+        "quote_token": {
+          "data": {
+            "id": "solana_So11111111111111111111111111111111111111112",
+            "type": "token"
+          }
+        },
+        "dex": {
+          "data": {
+            "id": "pumpswap",
+            "type": "dex"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -6,3 +6,8 @@ node_modules
 test-ledger
 .yarn
 .surfpool
+.env
+.env.local
+dist
+.next
+*.log

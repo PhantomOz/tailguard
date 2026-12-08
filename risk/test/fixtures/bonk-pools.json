@@ -1,0 +1,152 @@
+{
+  "data": [
+    {
+      "id": "solana_BonkRaySoL1111111111111111111111111111111111",
+      "type": "pool",
+      "attributes": {
+        "address": "BonkRaySoL1111111111111111111111111111111111",
+        "name": "Bonk / SOL",
+        "base_token_price_usd": "0.00001834",
+        "quote_token_price_usd": "142.31",
+        "reserve_in_usd": "8215402.17",
+        "volume_usd": {
+          "m5": "0",
+          "h1": "0",
+          "h6": "0",
+          "h24": "24100330.5"
+        }
+      },
+      "relationships": {
+        "base_token": {
+          "data": {
+            "id": "solana_DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+            "type": "token"
+          }
+        },
+        "quote_token": {
+          "data": {
+            "id": "solana_So11111111111111111111111111111111111111112",
+            "type": "token"
+          }
+        },
+        "dex": {
+          "data": {
+            "id": "raydium",
+            "type": "dex"
+          }
+        }
+      }
+    },
+    {
+      "id": "solana_BonkOrcaUsdc11111111111111111111111111111111",
+      "type": "pool",
+      "attributes": {
+        "address": "BonkOrcaUsdc11111111111111111111111111111111",
+        "name": "Bonk / USDC",
+        "base_token_price_usd": "0.00001836",
+        "quote_token_price_usd": "1",
+        "reserve_in_usd": "3104220.9",
+        "volume_usd": {
+          "m5": "0",
+          "h1": "0",
+          "h6": "0",
+          "h24": "6022118"
+        }
+      },
+      "relationships": {
+        "base_token": {
+          "data": {
+            "id": "solana_DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+            "type": "token"
+          }
+        },
+        "quote_token": {
+          "data": {
+            "id": "solana_EPjFWdd5AufqSSqeM2qMxzhSY1WsR6JDvM3ZuoqSESqU",
+            "type": "token"
+          }
+        },
+        "dex": {
+          "data": {
+            "id": "orca",
+            "type": "dex"
+          }
+        }
+      }
+    },
+    {
+      "id": "solana_BonkMeteoraSolQ1111111111111111111111111111",
+      "type": "pool",
+      "attributes": {
+        "address": "BonkMeteoraSolQ1111111111111111111111111111",
+        "name": "SOL / Bonk",
+        "base_token_price_usd": "142.2",
+        "quote_token_price_usd": "0.00001831",
+        "reserve_in_usd": "1250000",
+        "volume_usd": {
+          "m5": "0",
+          "h1": "0",
+          "h6": "0",
+          "h24": "2010000"
+        }
+      },
+      "relationships": {
+        "base_token": {
+          "data": {
+            "id": "solana_So11111111111111111111111111111111111111112",
+            "type": "token"
+          }
+        },
+        "quote_token": {
+          "data": {
+            "id": "solana_DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+            "type": "token"
+          }
+        },
+        "dex": {
+          "data": {
+            "id": "meteora",
+            "type": "dex"
+          }
+        }
+      }
+    },
+    {
+      "id": "solana_BonkDust11111111111111111111111111111111111",
+      "type": "pool",
+      "attributes": {
+        "address": "BonkDust11111111111111111111111111111111111",
+        "name": "Bonk / JUP",
+        "base_token_price_usd": "0.000021",
+        "quote_token_price_usd": "0.8",
+        "reserve_in_usd": "12000",
+        "volume_usd": {
+          "m5": "0",
+          "h1": "0",
+          "h6": "0",
+          "h24": "150"
+        }
+      },
+      "relationships": {
+        "base_token": {
+          "data": {
+            "id": "solana_DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+            "type": "token"
+          }
+        },
+        "quote_token": {
+          "data": {
+            "id": "solana_JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+            "type": "token"
+          }
+        },
+        "dex": {
+          "data": {
+            "id": "raydium-clmm",
+            "type": "dex"
+          }
+        }
+      }
+    }
+  ]
+}

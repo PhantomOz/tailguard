@@ -1,0 +1,78 @@
+{
+  "data": [
+    {
+      "id": "solana_NewMemePumpSwap111111111111111111111111111",
+      "type": "pool",
+      "attributes": {
+        "address": "NewMemePumpSwap111111111111111111111111111",
+        "name": "NEWMEME / SOL",
+        "base_token_price_usd": "0.000412",
+        "quote_token_price_usd": "142.31",
+        "reserve_in_usd": "61250.4",
+        "volume_usd": {
+          "m5": "0",
+          "h1": "0",
+          "h6": "0",
+          "h24": "410220"
+        }
+      },
+      "relationships": {
+        "base_token": {
+          "data": {
+            "id": "solana_NewMeme1111111111111111111111111111111111pump",
+            "type": "token"
+          }
+        },
+        "quote_token": {
+          "data": {
+            "id": "solana_So11111111111111111111111111111111111111112",
+            "type": "token"
+          }
+        },
+        "dex": {
+          "data": {
+            "id": "pumpswap",
+            "type": "dex"
+          }
+        }
+      }
+    },
+    {
+      "id": "solana_NewMemeDust1111111111111111111111111111111",
+      "type": "pool",
+      "attributes": {
+        "address": "NewMemeDust1111111111111111111111111111111",
+        "name": "NEWMEME / USDC",
+        "base_token_price_usd": "0.00043",
+        "quote_token_price_usd": "1",
+        "reserve_in_usd": "4100",
+        "volume_usd": {
+          "m5": "0",
+          "h1": "0",
+          "h6": "0",
+          "h24": "2300"
+        }
+      },
+      "relationships": {
+        "base_token": {
+          "data": {
+            "id": "solana_NewMeme1111111111111111111111111111111111pump",
+            "type": "token"
+          }
+        },
+        "quote_token": {
+          "data": {
+            "id": "solana_EPjFWdd5AufqSSqeM2qMxzhSY1WsR6JDvM3ZuoqSESqU",
+            "type": "token"
+          }
+        },
+        "dex": {
+          "data": {
+            "id": "raydium",
+            "type": "dex"
+          }
+        }
+      }
+    }
+  ]
+}

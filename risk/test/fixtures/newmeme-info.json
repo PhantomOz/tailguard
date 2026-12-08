@@ -1,0 +1,21 @@
+{
+  "data": {
+    "id": "solana_NewMeme1111111111111111111111111111111111pump",
+    "type": "token",
+    "attributes": {
+      "address": "NewMeme1111111111111111111111111111111111pump",
+      "mint_authority": "yes",
+      "freeze_authority": "no",
+      "gt_score": 38.5,
+      "holders": {
+        "count": 1204,
+        "distribution_percentage": {
+          "top_10": "61.8",
+          "11_20": "5.1",
+          "21_40": "6.0",
+          "rest": "50.0"
+        }
+      }
+    }
+  }
+}

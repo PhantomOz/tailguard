@@ -1,0 +1,21 @@
+{
+  "data": {
+    "id": "solana_DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+    "type": "token",
+    "attributes": {
+      "address": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+      "mint_authority": "no",
+      "freeze_authority": "no",
+      "gt_score": 91.7,
+      "holders": {
+        "count": 948221,
+        "distribution_percentage": {
+          "top_10": "24.31",
+          "11_20": "5.1",
+          "21_40": "6.0",
+          "rest": "50.0"
+        }
+      }
+    }
+  }
+}
