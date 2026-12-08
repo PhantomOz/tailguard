@@ -10,7 +10,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "sync-idl": "cp ../target/idl/tailguard.json lib/idl/tailguard.json",
-    "build:risk": "pnpm --dir ../risk exec tsc -p tsconfig.json",
+    "build:risk": "pnpm --dir ../risk install --frozen-lockfile --prod=false && pnpm --dir ../risk exec tsc -p tsconfig.json",
     "prebuild": "pnpm build:risk",
     "predev": "pnpm build:risk",
     "sync-config": "cp ../config/markets.json lib/markets.json",
