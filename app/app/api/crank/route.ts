@@ -13,6 +13,7 @@
  *
  * Needs KEEPER_SECRET_KEY (JSON byte array of the exchange's keeper keypair).
  */
+import { sendAndPoll } from "@/lib/confirm";
 import { NextRequest, NextResponse } from "next/server";
 import BN from "bn.js";
 import { Connection, Keypair, PublicKey, Transaction, VersionedTransaction } from "@solana/web3.js";
@@ -109,7 +110,8 @@ export async function POST(req: NextRequest) {
               riskScore: o.riskScore,
             })
             .accountsPartial({ keeper: kp.publicKey, exchange: pdas.exchange(), market: market.address })
-            .rpc();
+            .transaction()
+            .then((tx: Transaction) => sendAndPoll(conn, tx, kp));
           out.pushed = true;
         } catch (e) {
           out.reason = e instanceof Error ? e.message.split("\n")[0] : String(e);
@@ -157,7 +159,7 @@ export async function POST(req: NextRequest) {
           createAssociatedTokenAccountIdempotentInstruction(kp.publicKey, ata, kp.publicKey, ex.collateralMint),
           ix,
         );
-        out.liquidated.push(await program.provider.sendAndConfirm!(tx));
+        out.liquidated.push(await sendAndPoll(conn, tx, kp));
       } catch (e) {
         console.error("[crank] liquidation failed", e instanceof Error ? e.message : e);
       }
@@ -196,7 +198,7 @@ export async function POST(req: NextRequest) {
         if (!voided && (stale || fresh.paused || !triggerFires(o.kind, o.side, o.triggerPrice, fresh.indexPrice))) continue;
         try {
           const ix = await ixExecuteTrigger(program, kp.publicKey, o);
-          out.executed.push(await program.provider.sendAndConfirm!(new Transaction().add(ix)));
+          out.executed.push(await sendAndPoll(conn, new Transaction().add(ix), kp));
         } catch (e) {
           console.error("[crank] trigger execution failed", o.address.toBase58(), e instanceof Error ? e.message : e);
         }

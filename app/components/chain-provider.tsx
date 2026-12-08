@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmByPolling } from "@/lib/confirm";
 import { useAnchorWallet, useConnection, useWallet } from "@solana/wallet-adapter-react";
 import type { Wallet } from "@anchor-lang/core";
 import { PublicKey, type Transaction } from "@solana/web3.js";
@@ -146,7 +147,7 @@ export function ChainProvider({ children }: { children: ReactNode }) {
           ? await connection.sendRawTransaction((await signTransaction(tx)).serialize(), { preflightCommitment: "confirmed" })
           : await sendTransaction(tx, connection);
         toast.update(id, { detail: "Confirming on devnet", href: explorerTx(sig) });
-        const res = await connection.confirmTransaction({ signature: sig, blockhash, lastValidBlockHeight }, "confirmed");
+        const res = { value: await confirmByPolling(connection, sig, lastValidBlockHeight) };
         if (res.value.err) {
           const txInfo = await connection.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
           throw Object.assign(new Error(JSON.stringify(res.value.err)), { logs: txInfo?.meta?.logMessages ?? [] });
