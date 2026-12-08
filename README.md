@@ -2,7 +2,7 @@
 
 **Perpetual futures for long-tail Solana tokens, with limits set by what it costs to move their price.**
 
-Live app: `<LIVE_URL>` · Demo video (3 min): `<VIDEO_URL>` · Program (devnet): `2Q7nm4YKuMp856QMy1KZAXi33Wbd6pgpBSEZss8562eP`
+Live app: https://tailguard-blond.vercel.app · Demo video (3 min): `<VIDEO_URL>` · Program (devnet): `2Q7nm4YKuMp856QMy1KZAXi33Wbd6pgpBSEZss8562eP`
 
 ![Markets](docs/img/markets.png)
 
